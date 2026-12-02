@@ -164,6 +164,7 @@ create policy reports_modif_manager on public.reports_hebdo for update to authen
   using (public.est_manager()) with check (public.est_manager());
 
 revoke all on public.profils, public.objectifs, public.reports_hebdo from anon;
-revoke execute on function public.mon_role(), public.est_manager() from anon, public;
+revoke execute on function public.mon_role(), public.est_manager(), public.creer_profil() from anon, public;
+revoke execute on function public.creer_profil() from authenticated;
 grant execute on function public.mon_role(), public.est_manager() to authenticated;
 grant select on public.reports_mensuels to authenticated;
