@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Cockpit — Pilotage — Portail du siège</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/portail.css?v=3">
+<link rel="stylesheet" href="../assets/css/pilotage.css?v=3">
+</head>
+<body data-racine="../">
+<div class="app">
+  <nav class="nav" id="nav" aria-label="Espaces"></nav>
+  <main>
+    <div class="entete">
+      <div><span class="muted small">Pilotage · Vue PDG</span><h1>Cockpit</h1><span class="muted small" id="periode-label"></span></div>
+      <div class="actions">
+        <label>Semaine du<input type="date" id="semaine"></label>
+        <button class="bouton secondaire" type="button" id="prec" aria-label="Semaine précédente">‹</button>
+        <button class="bouton secondaire" type="button" id="suiv" aria-label="Semaine suivante">›</button>
+      </div>
+    </div>
+
+    <div class="onglets" role="tablist" aria-label="Rubriques">
+      <button role="tab" aria-selected="true" data-onglet="commerce">Commerce</button>
+      <button role="tab" aria-selected="false" data-onglet="rh">RH</button>
+      <button role="tab" aria-selected="false" data-onglet="production">Production</button>
+      <button role="tab" aria-selected="false" data-onglet="finance">Finance</button>
+      <button role="tab" aria-selected="false" data-onglet="achats">Achats</button>
+      <button role="tab" aria-selected="false" data-onglet="adv">ADV</button>
+      <button role="tab" aria-selected="false" data-onglet="direction_technique">Direction technique</button>
+    </div>
+
+    <!-- ================= COMMERCE ================= -->
+    <section id="p-commerce" class="panneau" role="tabpanel">
+      <div class="carte">
+        <div class="ligne-titre">
+          <h2>Météo de la semaine</h2>
+          <span class="muted small" id="synchros"></span>
+        </div>
+        <form id="form-meteo" class="meteo" novalidate>
+          <fieldset class="choix-meteo">
+            <legend class="small muted">Équipe commerciale</legend>
+            <label><input type="radio" name="meteo" value="soleil"><span>☀️ Soleil</span></label>
+            <label><input type="radio" name="meteo" value="eclaircies"><span>🌤️ Éclaircies</span></label>
+            <label><input type="radio" name="meteo" value="nuageux"><span>☁️ Nuageux</span></label>
+            <label><input type="radio" name="meteo" value="orage"><span>⛈️ Orage</span></label>
+          </fieldset>
+          <label class="large">Commentaire<textarea name="commentaire" maxlength="2000" placeholder="Ce qui a marqué la semaine, les alertes, les priorités…"></textarea></label>
+          <div class="actions" style="justify-content: flex-end">
+            <p class="status" role="status" id="st-meteo" style="margin-right: auto"></p>
+            <button class="bouton secondaire" type="button" id="maj-hubspot">Mettre à jour depuis HubSpot</button>
+            <button class="bouton" type="submit">Enregistrer la météo</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="grille" id="tuiles-semaine" aria-live="polite"></div>
+
+      <div class="colonnes">
+        <div class="carte">
+          <div class="ligne-titre"><h2>Prospection et RDV</h2><span class="muted small">13 dernières semaines</span></div>
+          <div id="graphe-activite"></div>
+        </div>
+        <div class="carte">
+          <div class="ligne-titre"><h2>Signatures <span id="annee-sig"></span></h2><span class="muted small">par mois de création de l'affaire (VSA)</span></div>
+          <div id="graphe-signatures"></div>
+        </div>
+      </div>
+
+      <div class="carte">
+        <div class="ligne-titre"><h2>Par commercial</h2><span class="muted small" id="legende-tableau"></span></div>
+        <div class="tableau"><table>
+          <thead><tr>
+            <th>Commercial</th><th>Météo</th><th>Appels</th><th>RDV pris</th><th>RDV faits</th>
+            <th>Signatures mois</th><th>Marge signée mois</th><th>Marge signée année</th><th>Objectif marge</th><th>Atteinte</th>
+          </tr></thead>
+          <tbody id="lignes"><tr><td colspan="10" class="muted">Chargement…</td></tr></tbody>
+        </table></div>
+        <div class="actions" style="justify-content: flex-end">
+          <p class="status" role="status" id="st-lignes" style="margin-right: auto"></p>
+        </div>
+      </div>
+
+      <div class="carte">
+        <div class="ligne-titre">
+          <h2>Signatures du mois</h2>
+          <div class="actions">
+            <label class="en-ligne"><input type="checkbox" id="sig-tout" style="min-height: 0; width: 18px; height: 18px"> Inclure CDC Mecalux et affaires internes <span id="sig-tout-nb" class="muted"></span></label>
+            <label class="en-ligne">Mois<input type="month" id="mois-sig"></label>
+          </div>
+        </div>
+        <p class="slab small muted" style="margin: 0">Marge = (TJM vente − TJM achat sous-traitant) × jours prévus. Pour un consultant interne, le coût n'est pas dans VSA : la marge reste à compléter.</p>
+        <div class="tableau"><table>
+          <thead><tr><th>Affaire</th><th>Commercial</th><th>Client</th><th>Mission</th><th>Consultant</th><th>Début</th><th>TJM vente</th><th>TJM achat</th><th>Marge / j</th><th>Jours</th><th>CA</th><th>Marge</th></tr></thead>
+          <tbody id="sig-lignes"></tbody>
+        </table></div>
+      </div>
+
+      <details class="carte">
+        <summary><h2 style="display: inline">Réglages : commerciaux suivis et objectifs</h2></summary>
+        <form id="form-obj" novalidate>
+          <div class="tableau"><table>
+            <thead><tr><th>Commercial (HubSpot)</th><th>Suivi</th><th>Marge annuelle (€)</th><th>RDV / sem.</th><th>Appels / sem.</th></tr></thead>
+            <tbody id="reglages"></tbody>
+          </table></div>
+          <div class="actions" style="justify-content: flex-end; margin-top: 16px">
+            <p class="status" role="status" id="st-obj" style="margin-right: auto"></p>
+            <button class="bouton" type="submit">Enregistrer</button>
+          </div>
+        </form>
+      </details>
+    </section>
+
+    <!-- ================= AUTRES RUBRIQUES ================= -->
+    <section id="p-rh" class="panneau cache" role="tabpanel"></section>
+    <section id="p-production" class="panneau cache" role="tabpanel"></section>
+    <section id="p-finance" class="panneau cache" role="tabpanel"></section>
+    <section id="p-achats" class="panneau cache" role="tabpanel"></section>
+    <section id="p-adv" class="panneau cache" role="tabpanel"></section>
+    <section id="p-direction_technique" class="panneau cache" role="tabpanel"></section>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../assets/js/config.js?v=3"></script>
+<script src="../assets/js/portail.js?v=3"></script>
+<script src="../assets/js/pilotage.js?v=3"></script>
+</body>
+</html>

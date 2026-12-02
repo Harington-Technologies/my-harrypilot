@@ -7,7 +7,7 @@
 <title>Connexion — Portail du siège Harington</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/portail.css?v=2">
+<link rel="stylesheet" href="assets/css/portail.css?v=3">
 </head>
 <body data-racine="">
 <div class="connexion" style="flex-direction: column; gap: 28px">
@@ -47,14 +47,20 @@
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="assets/js/config.js?v=2"></script>
-<script src="assets/js/portail.js?v=2"></script>
+<script src="assets/js/config.js?v=3"></script>
+<script src="assets/js/portail.js?v=3"></script>
 <script>
 (function () {
   'use strict';
   var P = window.PORTAIL, db = P.db;
-  var suite = new URLSearchParams(location.search).get('suite') || 'commerce/index.html';
-  if (!/^[a-z/-]+\.html$/.test(suite) || /connexion/.test(suite)) suite = 'commerce/index.html';
+  var suite = new URLSearchParams(location.search).get('suite');
+  if (suite && (!/^[a-z/-]+\.html$/.test(suite) || /connexion/.test(suite))) suite = null;
+  // Sans destination demandée : le cockpit pour un administrateur, l'espace Commerce sinon.
+  async function aller(session) {
+    if (suite) { location.replace(suite); return; }
+    var r = await db.from('profils').select('role').eq('id', session.user.id).maybeSingle();
+    location.replace(r.data && r.data.role === 'admin' ? 'pilotage/index.html' : 'commerce/index.html');
+  }
   var forms = { connexion: 'form-connexion', inscription: 'form-inscription', oubli: 'form-oubli' };
   document.querySelectorAll('[data-vue]').forEach(function (a) {
     a.addEventListener('click', function (e) {
@@ -64,7 +70,7 @@
     });
   });
   if (!db) { P.setStatus(document.querySelector('#form-connexion .status'), "Le portail n'est pas encore relié à sa base de données.", 'error'); return; }
-  db.auth.getSession().then(function (r) { if (r.data && r.data.session) location.replace(suite); });
+  db.auth.getSession().then(function (r) { if (r.data && r.data.session) aller(r.data.session); });
   var harington = /@(harington\.fr|harington\.eu|harington-it\.fr)$/i;
 
   function envoi(id, fn) {
@@ -79,7 +85,7 @@
   envoi('form-connexion', async function (d) {
     var r = await db.auth.signInWithPassword({ email: d.get('email').trim(), password: d.get('mdp') });
     if (r.error) throw r.error;
-    location.replace(suite);
+    await aller(r.data.session);
   });
   envoi('form-inscription', async function (d, st) {
     var email = d.get('email').trim();

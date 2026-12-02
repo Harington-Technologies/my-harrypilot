@@ -19,6 +19,7 @@ GitHub Pages, domaine `my.harrypilot.fr` (fichier `CNAME`, enregistrement DNS `m
 
 | Page | Pour qui | Contenu |
 |---|---|---|
+| `pilotage/index.html` — Cockpit PDG | Admin (direction générale) | Page d'arrivée de l'admin. Commerce : météo de la semaine, appels, RDV pris et faits (HubSpot), signatures, CA et marge (VSA), objectifs par commercial. Rubriques RH, Production, Finance, Achats, ADV, Direction technique alimentées par la table `indicateurs` |
 | `commerce/index.html` — Ma semaine | Chaque commercial | Objectif annuel de marge et rythme attendu, chiffres de la semaine contre les objectifs hebdo, 8 dernières semaines |
 | `commerce/report.html` — Mon report hebdo | Chaque commercial | Saisie des chiffres et du commentaire de la semaine, brouillon puis envoi |
 | `commerce/mensuel.html` — Mon mois | Commercial (le directeur choisit la personne) | Agrégat des reports du mois, objectifs de volume, faits marquants |

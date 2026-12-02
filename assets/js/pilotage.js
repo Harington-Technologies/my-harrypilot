@@ -1,0 +1,381 @@
+// Cockpit PDG — vue de pilotage (réservée aux administrateurs du portail).
+(function () {
+  'use strict';
+  var P = window.PORTAIL, db = P.db, esc = P.esc, n0 = P.n0, eur = P.eur;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var METEOS = { soleil: '☀️', eclaircies: '🌤️', nuageux: '☁️', orage: '⛈️' };
+  var NB_SEMAINES = 13;
+  var etat = { semaine: null, commerciaux: [], objectifs: {}, signatures: [] };
+
+  // Rapproche un nom VSA (« CEDRIC PALSON ») d'un nom HubSpot (« Cédric Palson »).
+  function cleNom(s) {
+    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ').trim()
+      .split(' ').sort().join(' ');
+  }
+  function jeudi(semaine) { return P.ajoutJours(semaine, 3); }
+  function moisDe(semaine) { return P.iso(jeudi(semaine)).slice(0, 7); }
+  function tendance(v, ref) {
+    if (ref == null || !isFinite(ref)) return '';
+    var d = v - ref;
+    if (Math.abs(d) < 0.5) return '<span class="tendance muted">= stable</span>';
+    return '<span class="tendance ' + (d > 0 ? 'hausse' : 'baisse') + '">' + (d > 0 ? '▲ +' : '▼ ') + n0(d) + '</span>';
+  }
+  function tuile(nom, valeur, sous, classe) {
+    return '<div class="tuile ' + (classe || '') + '"><span class="nom">' + esc(nom) + '</span><span class="valeur">' + valeur + '</span><span class="cible">' + (sous || '') + '</span></div>';
+  }
+
+  // ======================= Onglets =======================
+  var charges = {};
+  function onglet(nom) {
+    document.querySelectorAll('.onglets button').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.onglet === nom)); });
+    document.querySelectorAll('.panneau').forEach(function (p) { p.classList.toggle('cache', p.id !== 'p-' + nom); });
+    if (nom !== 'commerce') rubrique(nom);
+    try { localStorage.setItem('cockpit-onglet', nom); } catch (e) { /* stockage indisponible */ }
+  }
+
+  // ======================= Commerce =======================
+  async function chargerCommerce() {
+    var s = etat.semaine, debut = P.iso(P.ajoutJours(s, -7 * (NB_SEMAINES - 1))), annee = jeudi(s).getFullYear();
+    $('periode-label').textContent = P.semaineLabel(s) + ' · ' + P.moisLabel(jeudi(s));
+    $('annee-sig').textContent = annee;
+    if (!$('mois-sig').value || $('mois-sig').dataset.auto === '1') { $('mois-sig').value = moisDe(s); $('mois-sig').dataset.auto = '1'; }
+
+    var r = await Promise.all([
+      db.from('commerciaux').select('*').order('nom'),
+      db.from('activite_hebdo').select('*').gte('semaine', debut).lte('semaine', P.iso(s)),
+      db.from('objectifs_commerciaux').select('*').eq('annee', annee),
+      db.from('signatures').select('*').gte('mois', annee + '-01').lte('mois', annee + '-12'),
+      db.from('meteo_hebdo').select('*').eq('semaine', P.iso(s)),
+      db.from('synchros').select('*')
+    ]);
+    var err = r.map(function (x) { return x.error; }).filter(Boolean);
+    etat.commerciaux = r[0].data || [];
+    etat.objectifs = {}; (r[2].data || []).forEach(function (o) { etat.objectifs[o.hubspot_owner_id] = o; });
+    etat.signatures = r[3].data || [];
+    var activite = r[1].data || [], meteos = r[4].data || [], synchros = r[5].data || [];
+    if (r[3].error) etat.signatures = [];
+
+    // Synchros
+    $('synchros').innerHTML = synchros.map(function (x) {
+      var d = x.derniere_maj ? new Date(x.derniere_maj).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'jamais';
+      return esc(x.source === 'hubspot' ? 'HubSpot' : x.source === 'vsa' ? 'VSA' : x.source) + ' : ' + esc(d) + (x.statut === 'erreur' ? ' (erreur)' : '');
+    }).join(' · ');
+
+    // Météo équipe
+    var mEq = meteos.find(function (m) { return m.cible === 'equipe'; });
+    document.querySelectorAll('input[name="meteo"]').forEach(function (i) { i.checked = !!mEq && i.value === mEq.meteo; });
+    $('form-meteo').commentaire.value = (mEq && mEq.commentaire) || '';
+    var meteoCom = {}; meteos.forEach(function (m) { meteoCom[m.cible] = m.meteo; });
+
+    var suivis = etat.commerciaux.filter(function (c) { return c.suivi; });
+    var ids = new Set(suivis.map(function (c) { return String(c.hubspot_owner_id); }));
+    var parSemaine = {};
+    activite.forEach(function (a) {
+      if (!ids.has(String(a.hubspot_owner_id))) return;
+      var k = a.semaine; parSemaine[k] = parSemaine[k] || { rdv: 0, rdv_pris: 0, appels: 0 };
+      parSemaine[k].rdv += a.rdv || 0; parSemaine[k].rdv_pris += a.rdv_pris || 0; parSemaine[k].appels += a.appels || 0;
+    });
+    var semaines = []; for (var i = NB_SEMAINES - 1; i >= 0; i--) semaines.push(P.iso(P.ajoutJours(s, -7 * i)));
+    var cur = parSemaine[P.iso(s)] || { rdv: 0, rdv_pris: 0, appels: 0 };
+    var prev = parSemaine[P.iso(P.ajoutJours(s, -7))] || { rdv: 0, rdv_pris: 0, appels: 0 };
+    var moy = function (k) {
+      var l = semaines.slice(-5, -1).map(function (w) { return (parSemaine[w] || {})[k] || 0; });
+      return l.reduce(function (a, b) { return a + b; }, 0) / l.length;
+    };
+
+    // Signatures (hors centre de services Mecalux et affaires internes)
+    var sigs = etat.signatures.filter(function (x) { return x.categorie === 'affaire'; });
+    var mois = moisDe(s);
+    var sigMois = sigs.filter(function (x) { return x.mois === mois; });
+    var sigSem = sigs.filter(function (x) { return x.date_signature && P.lundi(x.date_signature).getTime() === P.parse(s).getTime(); });
+    var somme = function (l, k) { return l.reduce(function (a, x) { return a + (Number(x[k]) || 0); }, 0); };
+    var sansMarge = sigMois.filter(function (x) { return x.marge == null; }).length;
+    var moisPrec = P.iso(new Date(jeudi(s).getFullYear(), jeudi(s).getMonth() - 1, 15)).slice(0, 7);
+    var sigMoisPrec = sigs.filter(function (x) { return x.mois === moisPrec; });
+    var objEquipe = suivis.reduce(function (a, c) { var o = etat.objectifs[c.hubspot_owner_id]; return a + (o && o.marge_annuelle ? Number(o.marge_annuelle) : 0); }, 0);
+    var margeAnnee = somme(sigs, 'marge');
+
+    $('tuiles-semaine').innerHTML =
+      tuile('Appels de prospection', n0(cur.appels), tendance(cur.appels, prev.appels) + ' vs sem. préc. · moy. 4 sem. ' + n0(moy('appels'))) +
+      tuile('RDV pris', n0(cur.rdv_pris), tendance(cur.rdv_pris, prev.rdv_pris) + ' vs sem. préc. · moy. ' + n0(moy('rdv_pris'))) +
+      tuile('RDV faits', n0(cur.rdv), tendance(cur.rdv, prev.rdv) + ' vs sem. préc. · moy. ' + n0(moy('rdv'))) +
+      tuile('Signatures du mois', n0(sigMois.length), tendance(sigMois.length, sigMoisPrec.length) + ' vs ' + esc(P.moisLabel(moisPrec + '-01')) + (sigSem.length ? ' · ' + sigSem.length + ' datée(s) cette semaine' : '')) +
+      tuile('CA signé du mois', eur(somme(sigMois, 'ca')), 'sur la durée des contrats') +
+      tuile('Marge signée du mois', eur(somme(sigMois, 'marge')), sansMarge ? sansMarge + ' affaire(s) en interne à compléter' : 'sous-traitance') +
+      tuile('Marge signée ' + jeudi(s).getFullYear(), eur(margeAnnee), (objEquipe ? 'objectif ' + eur(objEquipe) + ' · ' + P.pct(margeAnnee, objEquipe) + ' % · ' : 'objectifs à saisir dans les réglages · ') + debutDetail(sigs));
+
+    grapheActivite(semaines, parSemaine);
+    grapheSignatures(sigs, jeudi(s).getFullYear());
+    tableau(suivis, activite, sigs, mois, meteoCom);
+    tableSignatures();
+    reglages();
+    if (err.length) P.setStatus($('st-lignes'), 'Certaines données ne sont pas encore disponibles : ' + P.errText(err[0]), 'error');
+  }
+
+  // Premier mois pour lequel la marge est détaillée (les affaires plus anciennes sont comptées sans marge).
+  function debutDetail(sigs) {
+    var m = sigs.filter(function (x) { return x.detaille; }).map(function (x) { return x.mois; }).sort()[0];
+    return m ? 'marge détaillée depuis ' + P.moisLabel(m + '-01').toLowerCase() : 'marge pas encore détaillée';
+  }
+
+  function grapheActivite(semaines, parSemaine) {
+    var W = 640, H = 220, g = 28, b = 34, larg = (W - g) / semaines.length;
+    var max = Math.max(4, Math.max.apply(null, semaines.map(function (w) { var x = parSemaine[w] || {}; return Math.max(x.rdv || 0, x.rdv_pris || 0); })));
+    var y = function (v) { return H - b - (v / max) * (H - b - 12); };
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + (H + 22) + '" role="img" aria-label="RDV pris et faits par semaine">';
+    [0, 0.5, 1].forEach(function (t) { var v = Math.round(max * t); svg += '<line x1="' + g + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#E7ECF3"/><text x="0" y="' + (y(v) + 4) + '">' + v + '</text>'; });
+    semaines.forEach(function (w, i) {
+      var x = parSemaine[w] || { rdv: 0, rdv_pris: 0, appels: 0 }, x0 = g + i * larg + larg * 0.18, bw = larg * 0.3;
+      svg += '<rect x="' + x0 + '" y="' + y(x.rdv_pris) + '" width="' + bw + '" height="' + (H - b - y(x.rdv_pris)) + '" rx="2" fill="#7B9FC7"><title>' + esc(P.jour(w)) + ' : ' + x.rdv_pris + ' RDV pris</title></rect>';
+      svg += '<rect x="' + (x0 + bw + 2) + '" y="' + y(x.rdv) + '" width="' + bw + '" height="' + (H - b - y(x.rdv)) + '" rx="2" fill="#354866"><title>' + esc(P.jour(w)) + ' : ' + x.rdv + ' RDV faits</title></rect>';
+      var d = P.parse(w);
+      svg += '<text x="' + (g + i * larg + larg / 2) + '" y="' + (H - b + 16) + '" text-anchor="middle">' + d.getDate() + '/' + (d.getMonth() + 1) + '</text>';
+      svg += '<text x="' + (g + i * larg + larg / 2) + '" y="' + (H + 14) + '" text-anchor="middle" style="fill:#9A5577">' + (x.appels || 0) + '</text>';
+    });
+    svg += '</svg>';
+    $('graphe-activite').innerHTML = '<div class="graphe">' + svg + '</div><div class="legende"><span><i style="background:#7B9FC7"></i>RDV pris</span><span><i style="background:#354866"></i>RDV faits</span><span style="color:#9A5577">chiffres en rose : appels sortants</span></div>';
+  }
+
+  function grapheSignatures(sigs, annee) {
+    var W = 640, H = 220, g = 28, b = 34, larg = (W - g) / 12, mois = [];
+    for (var m = 1; m <= 12; m++) mois.push(annee + '-' + String(m).padStart(2, '0'));
+    var nb = mois.map(function (k) { return sigs.filter(function (x) { return x.mois === k; }).length; });
+    var max = Math.max(4, Math.max.apply(null, nb));
+    var y = function (v) { return H - b - (v / max) * (H - b - 12); };
+    var initiales = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Signatures par mois">';
+    [0, 0.5, 1].forEach(function (t) { var v = Math.round(max * t); svg += '<line x1="' + g + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#E7ECF3"/><text x="0" y="' + (y(v) + 4) + '">' + v + '</text>'; });
+    nb.forEach(function (v, i) {
+      var x0 = g + i * larg + larg * 0.2, bw = larg * 0.6;
+      svg += '<rect x="' + x0 + '" y="' + y(v) + '" width="' + bw + '" height="' + (H - b - y(v)) + '" rx="2" fill="' + (mois[i] === $('mois-sig').value ? '#C187A1' : '#354866') + '"><title>' + esc(P.moisLabel(mois[i] + '-01')) + ' : ' + v + ' signature(s)</title></rect>';
+      if (v) svg += '<text x="' + (x0 + bw / 2) + '" y="' + (y(v) - 4) + '" text-anchor="middle">' + v + '</text>';
+      svg += '<text x="' + (x0 + bw / 2) + '" y="' + (H - b + 16) + '" text-anchor="middle">' + initiales[i] + '</text>';
+    });
+    svg += '</svg>';
+    $('graphe-signatures').innerHTML = sigs.length ? '<div class="graphe">' + svg + '</div><p class="source">Hors centre de services Mecalux et affaires internes. Total ' + annee + ' : ' + sigs.length + ' affaires.</p>'
+      : '<p class="vide">Les signatures VSA ne sont pas encore chargées dans le cockpit.</p>';
+  }
+
+  function tableau(suivis, activite, sigs, mois, meteoCom) {
+    var s = P.iso(etat.semaine), annee = jeudi(etat.semaine).getFullYear(), part = P.partAnnee(etat.semaine);
+    var parNom = {};
+    sigs.forEach(function (x) { var k = cleNom(x.commercial); (parNom[k] = parNom[k] || []).push(x); });
+    var lignes = suivis.map(function (c) {
+      var a = activite.find(function (x) { return String(x.hubspot_owner_id) === String(c.hubspot_owner_id) && x.semaine === s; }) || {};
+      var l = parNom[cleNom(c.nom)] || []; delete parNom[cleNom(c.nom)];
+      return { c: c, a: a, l: l, o: etat.objectifs[c.hubspot_owner_id] };
+    });
+    // Commerciaux qui signent dans VSA sans être suivis dans HubSpot
+    Object.keys(parNom).forEach(function (k) { lignes.push({ c: { nom: parNom[k][0].commercial, hubspot_owner_id: null }, a: null, l: parNom[k], o: null }); });
+
+    var tot = { appels: 0, pris: 0, rdv: 0, sm: 0, mm: 0, ma: 0, obj: 0 };
+    var html = lignes.map(function (x) {
+      var lm = x.l.filter(function (z) { return z.mois === mois; });
+      var mm = lm.reduce(function (a, z) { return a + (Number(z.marge) || 0); }, 0);
+      var ma = x.l.reduce(function (a, z) { return a + (Number(z.marge) || 0); }, 0);
+      var connueM = lm.some(function (z) { return z.marge != null; }), connueA = x.l.some(function (z) { return z.marge != null; });
+      var obj = x.o && x.o.marge_annuelle ? Number(x.o.marge_annuelle) : null;
+      if (x.a) { tot.appels += x.a.appels || 0; tot.pris += x.a.rdv_pris || 0; tot.rdv += x.a.rdv || 0; }
+      tot.sm += lm.length; tot.mm += mm; tot.ma += ma; tot.obj += obj || 0;
+      var id = x.c.hubspot_owner_id, m = id ? meteoCom[String(id)] : null;
+      var selMeteo = id ? '<select class="meteo-ligne" data-id="' + id + '" aria-label="Météo de ' + esc(x.c.nom) + '"><option value="">—</option>' +
+        Object.keys(METEOS).map(function (k) { return '<option value="' + k + '"' + (m === k ? ' selected' : '') + '>' + METEOS[k] + '</option>'; }).join('') + '</select>' : '';
+      var cible = function (v, k) { return x.o && x.o[k] ? '<span class="note">obj. ' + x.o[k] + '</span>' : ''; };
+      var att = obj ? P.pct(ma, obj) : null;
+      return '<tr><td class="nom-com">' + esc(x.c.nom) + (id ? '' : '<span class="note">non suivi dans HubSpot</span>') + '</td><td>' + selMeteo + '</td>' +
+        '<td>' + (x.a ? n0(x.a.appels || 0) + cible(0, 'appels_hebdo') : '—') + '</td>' +
+        '<td>' + (x.a ? n0(x.a.rdv_pris || 0) : '—') + '</td>' +
+        '<td>' + (x.a ? n0(x.a.rdv || 0) + cible(0, 'rdv_hebdo') : '—') + '</td>' +
+        '<td>' + n0(lm.length) + '</td><td>' + (connueM ? eur(mm) : lm.length ? '<span class="alerte">à compléter</span>' : '—') + '</td><td>' + (connueA ? eur(ma) : '—') + '</td>' +
+        '<td>' + (obj ? eur(obj) : '—') + '</td>' +
+        '<td>' + (att != null ? '<span class="' + (att / 100 >= part ? 'ok' : 'alerte') + '">' + att + ' %</span>' + P.barre(ma, obj, part).replace('class="barre"', 'class="barre petite"') : '—') + '</td></tr>';
+    }).join('');
+    html += '<tr class="total"><td>Équipe</td><td></td><td>' + n0(tot.appels) + '</td><td>' + n0(tot.pris) + '</td><td>' + n0(tot.rdv) + '</td><td>' + n0(tot.sm) + '</td><td>' + eur(tot.mm) + '</td><td>' + eur(tot.ma) + '</td><td>' + (tot.obj ? eur(tot.obj) : '—') + '</td><td>' + (tot.obj ? P.pct(tot.ma, tot.obj) + ' %' : '—') + '</td></tr>';
+    $('lignes').innerHTML = lignes.length ? html : '<tr><td colspan="10" class="muted">Aucun commercial suivi : cochez-les dans les réglages en bas de page.</td></tr>';
+    $('legende-tableau').textContent = 'Activité : ' + P.semaineLabel(etat.semaine).toLowerCase() + ' · signatures : ' + P.moisLabel(mois + '-01').toLowerCase() + ' · marge année : depuis le 1er janvier ' + annee;
+  }
+
+  function tableSignatures() {
+    var m = $('mois-sig').value;
+    var tout = $('sig-tout').checked;
+    var cachees = etat.signatures.filter(function (x) { return x.mois === m && x.categorie !== 'affaire'; }).length;
+    $('sig-tout-nb').textContent = cachees ? '(' + cachees + ')' : '';
+    var l = etat.signatures.filter(function (x) { return x.mois === m && (tout || x.categorie === 'affaire'); }).sort(function (a, b) { return a.code < b.code ? 1 : -1; });
+    var cat = { cdc_mecalux: 'CDC Mecalux', interne: 'interne' };
+    $('sig-lignes').innerHTML = l.length ? l.map(function (x) {
+      return '<tr><td>' + esc(x.code) + (cat[x.categorie] ? '<span class="note">' + cat[x.categorie] + '</span>' : '') + '</td><td>' + esc(x.commercial) + '</td><td>' + esc(x.client) + '</td>' +
+        '<td style="white-space: normal; min-width: 180px">' + esc(x.titre) + '</td><td>' + esc(x.consultant || '—') + (x.sous_traitance === false ? '<span class="note">interne</span>' : '') + '</td>' +
+        '<td>' + (x.debut ? esc(P.parse(x.debut).toLocaleDateString('fr-FR')) : '—') + '</td><td>' + eur(x.tjm_vente) + '</td><td>' + eur(x.tjm_achat) + '</td><td>' + eur(x.marge_jour) + '</td>' +
+        '<td>' + n0(x.jours) + '</td><td>' + eur(x.ca) + '</td><td>' + (x.marge != null ? eur(x.marge) : (x.detaille ? '<span class="alerte">à compléter</span>' : '—')) + '</td></tr>';
+    }).join('') : '<tr><td colspan="12" class="muted">Aucune signature chargée pour ce mois.</td></tr>';
+  }
+
+  function reglages() {
+    $('reglages').innerHTML = etat.commerciaux.map(function (c) {
+      var o = etat.objectifs[c.hubspot_owner_id] || {}, id = c.hubspot_owner_id;
+      return '<tr data-id="' + id + '"><td>' + esc(c.nom) + (c.actif_hubspot ? '' : '<span class="note">désactivé dans HubSpot</span>') + '</td>' +
+        '<td><input type="checkbox" name="suivi" aria-label="Suivre ' + esc(c.nom) + '"' + (c.suivi ? ' checked' : '') + ' style="min-height: 0; width: 20px; height: 20px"></td>' +
+        '<td><input type="number" min="0" step="1000" name="marge_annuelle" value="' + (o.marge_annuelle != null ? o.marge_annuelle : '') + '" aria-label="Objectif de marge de ' + esc(c.nom) + '"></td>' +
+        '<td><input type="number" min="0" name="rdv_hebdo" value="' + (o.rdv_hebdo != null ? o.rdv_hebdo : '') + '" aria-label="RDV par semaine pour ' + esc(c.nom) + '"></td>' +
+        '<td><input type="number" min="0" name="appels_hebdo" value="' + (o.appels_hebdo != null ? o.appels_hebdo : '') + '" aria-label="Appels par semaine pour ' + esc(c.nom) + '"></td></tr>';
+    }).join('');
+  }
+
+  async function enregistrerReglages(e) {
+    e.preventDefault();
+    var st = $('st-obj'), annee = jeudi(etat.semaine).getFullYear(), objs = [], suivis = [];
+    var num = function (v) { return v === '' ? null : Math.max(0, Math.round(Number(v))); };
+    document.querySelectorAll('#reglages tr').forEach(function (tr) {
+      var id = Number(tr.dataset.id), q = function (n) { return tr.querySelector('[name="' + n + '"]'); };
+      suivis.push({ id: id, suivi: q('suivi').checked });
+      var o = { hubspot_owner_id: id, annee: annee, marge_annuelle: num(q('marge_annuelle').value), rdv_hebdo: num(q('rdv_hebdo').value), appels_hebdo: num(q('appels_hebdo').value), maj_le: new Date().toISOString() };
+      if (o.marge_annuelle != null || o.rdv_hebdo != null || o.appels_hebdo != null || etat.objectifs[id]) objs.push(o);
+    });
+    P.setStatus(st, 'Enregistrement…');
+    try {
+      for (var i = 0; i < suivis.length; i++) {
+        var c = etat.commerciaux.find(function (x) { return x.hubspot_owner_id === suivis[i].id; });
+        if (c && c.suivi !== suivis[i].suivi) {
+          var r1 = await db.from('commerciaux').update({ suivi: suivis[i].suivi, maj_le: new Date().toISOString() }).eq('hubspot_owner_id', suivis[i].id);
+          if (r1.error) throw r1.error;
+        }
+      }
+      if (objs.length) { var r2 = await db.from('objectifs_commerciaux').upsert(objs, { onConflict: 'hubspot_owner_id,annee' }); if (r2.error) throw r2.error; }
+      P.setStatus(st, 'Réglages enregistrés.', 'ok');
+      chargerCommerce();
+    } catch (err) { P.setStatus(st, P.errText(err), 'error'); }
+  }
+
+  async function enregistrerMeteo(e) {
+    e.preventDefault();
+    var f = $('form-meteo'), choix = f.querySelector('input[name="meteo"]:checked'), st = $('st-meteo');
+    if (!choix) { P.setStatus(st, 'Choisissez une météo.', 'error'); return; }
+    var r = await db.from('meteo_hebdo').upsert({ semaine: P.iso(etat.semaine), cible: 'equipe', meteo: choix.value, commentaire: f.commentaire.value.trim() || null, maj_le: new Date().toISOString() }, { onConflict: 'semaine,cible' });
+    P.setStatus(st, r.error ? P.errText(r.error) : 'Météo enregistrée.', r.error ? 'error' : 'ok');
+  }
+
+  async function meteoLigne(sel) {
+    var st = $('st-lignes'), cible = sel.dataset.id, s = P.iso(etat.semaine), r;
+    if (!sel.value) r = await db.from('meteo_hebdo').delete().eq('semaine', s).eq('cible', cible);
+    else r = await db.from('meteo_hebdo').upsert({ semaine: s, cible: cible, meteo: sel.value, maj_le: new Date().toISOString() }, { onConflict: 'semaine,cible' });
+    P.setStatus(st, r.error ? P.errText(r.error) : 'Météo enregistrée.', r.error ? 'error' : 'ok');
+  }
+
+  async function majHubspot() {
+    var b = $('maj-hubspot'), st = $('st-meteo');
+    b.disabled = true; P.setStatus(st, 'Mise à jour HubSpot en cours (une à deux minutes)…');
+    try {
+      var r = await db.functions.invoke('sync-hubspot', { body: { semaines: 6 } });
+      if (r.error) {
+        var msg = r.error.message;
+        try { var corps = await r.error.context.json(); msg = corps.erreur || msg; } catch (e2) { /* réponse non JSON */ }
+        throw new Error(msg);
+      }
+      P.setStatus(st, 'HubSpot à jour : ' + ((r.data && r.data.message) || 'ok') + '.', 'ok');
+      chargerCommerce();
+    } catch (err) { P.setStatus(st, err.message || P.errText(err), 'error'); }
+    b.disabled = false;
+  }
+
+  // ======================= Autres rubriques =======================
+  // Chaque indicateur est lu dans la table « indicateurs » (domaine, clé, période). Sans donnée : tuile « à brancher ».
+  var RUBRIQUES = {
+    rh: { titre: 'Bilan RH de la semaine', source: 'Boond (jeton à déposer sur le MCP Harington)', periode: 'semaine', indicateurs: [
+      { cle: 'entretiens_rh', nom: "Entretiens RH" },
+      { cle: 'recrutements', nom: 'Recrutements' },
+      { cle: 'besoins_travailles', nom: 'Besoins travaillés' },
+      { cle: 'cv_qualifies', nom: 'CV qualifiés' },
+      { cle: 'presentes_clients', nom: 'Présentés chez des clients' },
+      { cle: 'signatures_candidats', nom: 'Signatures de candidats sourcés', note: 'affaires internes et externes' }
+    ] },
+    production: { titre: 'Production du mois', source: 'VSA (activité, CRA)', periode: 'mois', indicateurs: [
+      { cle: 'intercontrat_jours', nom: 'Jours d’intercontrat (internes)', unite: 'j' },
+      { cle: 'intercontrat_consultants', nom: 'Internes en intercontrat' },
+      { cle: 'consultants_mission', nom: 'Consultants en mission' },
+      { cle: 'cra_valides', nom: 'CRA validés', unite: '%' }
+    ] },
+    finance: { titre: 'Finance du mois', source: 'VSA (facturation)', periode: 'mois', indicateurs: [
+      { cle: 'ca_facture', nom: 'CA facturé', unite: '€' },
+      { cle: 'encours_clients', nom: 'Encours clients', unite: '€' },
+      { cle: 'factures_retard', nom: 'Factures échues non réglées' },
+      { cle: 'montant_retard', nom: 'Montant échu', unite: '€' }
+    ] },
+    achats: { titre: 'Achats du mois', source: 'VSA (achats)', periode: 'mois', indicateurs: [
+      { cle: 'sous_traitants_actifs', nom: 'Sous-traitants en mission' },
+      { cle: 'achats_stt', nom: 'Achats de sous-traitance', unite: '€' },
+      { cle: 'factures_fournisseurs_attente', nom: 'Factures fournisseurs en attente' }
+    ] },
+    adv: { titre: 'ADV', source: 'VSA (affaires, bons de commande)', periode: 'mois', indicateurs: [
+      { cle: 'affaires_creees', nom: 'Affaires créées' },
+      { cle: 'bdc_manquants', nom: 'Affaires sans bon de commande' },
+      { cle: 'affaires_a_renouveler', nom: 'Affaires à renouveler (fin < 60 j)' }
+    ] },
+    direction_technique: { titre: 'Direction technique', source: 'VSA (forfaits) et suivi des chefs de projet', periode: 'mois', indicateurs: [
+      { cle: 'forfaits_en_cours', nom: 'Forfaits en cours' },
+      { cle: 'forfaits_ca', nom: 'CA forfaits en cours', unite: '€' },
+      { cle: 'jalons_retard', nom: 'Jalons en retard' }
+    ] }
+  };
+  function fmt(v, u) { return u === '€' ? eur(v) : u === '%' ? n0(v) + ' %' : u === 'j' ? n0(v) + ' j' : n0(v); }
+
+  async function rubrique(nom) {
+    var R = RUBRIQUES[nom], el = $('p-' + nom);
+    var periode = R.periode === 'semaine' ? P.iso(etat.semaine) : moisDe(etat.semaine) + '-01';
+    var cle = nom + '|' + periode;
+    if (charges[nom] === cle) return;
+    charges[nom] = cle;
+    el.innerHTML = '<div class="carte"><p class="muted">Chargement…</p></div>';
+    var r = await db.from('indicateurs').select('*').eq('domaine', nom).lte('periode', periode).order('periode', { ascending: false }).limit(200);
+    var rows = r.data || [];
+    var tuiles = R.indicateurs.map(function (ind) {
+      var x = rows.find(function (z) { return z.cle === ind.cle; });
+      if (!x) return tuile(ind.nom, '—', 'à brancher' + (ind.note ? ' · ' + esc(ind.note) : ''), 'a-brancher');
+      var ancien = x.periode !== periode;
+      var prec = rows.find(function (z) { return z.cle === ind.cle && z.periode < x.periode; });
+      return tuile(ind.nom, fmt(x.valeur, ind.unite || x.unite), (prec ? tendance(Number(x.valeur), Number(prec.valeur)) + ' vs période préc. · ' : '') +
+        (ancien ? '<span class="alerte">au ' + esc(P.parse(x.periode).toLocaleDateString('fr-FR')) + '</span>' : esc(ind.note || '')));
+    }).join('');
+    var details = rows.filter(function (z) { return z.periode === periode && z.detail && Array.isArray(z.detail.lignes); });
+    var lib = R.periode === 'semaine' ? P.semaineLabel(etat.semaine) : P.moisLabel(periode);
+    var majs = rows.filter(function (z) { return z.periode === periode; }).map(function (z) { return z.maj_le; }).sort().pop();
+    el.innerHTML = '<div class="carte"><div class="ligne-titre"><h2>' + esc(R.titre) + '</h2><span class="muted small">' + esc(lib) + '</span></div>' +
+      '<div class="grille">' + tuiles + '</div>' +
+      '<p class="source">Source : ' + esc(R.source) + (majs ? ' · mis à jour le ' + esc(new Date(majs).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })) : ' · pas encore de chargement pour cette période') + '</p></div>' +
+      details.map(function (z) {
+        var cols = Object.keys(z.detail.lignes[0] || {});
+        return '<div class="carte"><h3>' + esc(z.libelle) + '</h3><div class="tableau"><table><thead><tr>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          z.detail.lignes.map(function (l) { return '<tr>' + cols.map(function (c) { return '<td>' + esc(typeof l[c] === 'number' ? n0(l[c]) : l[c]) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></div>';
+      }).join('') +
+      (nom === 'rh' && !rows.length ? '<div class="bandeau">Le bilan RH sera alimenté depuis Boond (entretiens, recrutements, besoins, CV qualifiés, présentations clients, signatures de candidats sourcés). Il reste à déposer le jeton Boond sur le MCP Harington pour brancher ces chiffres.</div>' : '');
+  }
+
+  // ======================= Démarrage =======================
+  async function demarrer() {
+    var a = await P.acces('pilotage/index.html', { admin: true });
+    if (a.profil.role !== 'admin') { location.replace(P.racine + 'commerce/index.html'); return; }
+    var q = new URLSearchParams(location.search).get('semaine');
+    etat.semaine = P.lundi(q || new Date());
+    $('semaine').value = P.iso(etat.semaine);
+    var changer = function (d) {
+      etat.semaine = P.lundi(d); $('semaine').value = P.iso(etat.semaine);
+      charges = {}; chargerCommerce();
+      var actif = document.querySelector('.onglets button[aria-selected="true"]').dataset.onglet;
+      if (actif !== 'commerce') rubrique(actif);
+    };
+    $('semaine').addEventListener('change', function () { if (this.value) changer(this.value); });
+    $('prec').addEventListener('click', function () { changer(P.ajoutJours(etat.semaine, -7)); });
+    $('suiv').addEventListener('click', function () { changer(P.ajoutJours(etat.semaine, 7)); });
+    $('mois-sig').addEventListener('change', function () { this.dataset.auto = '0'; tableSignatures(); grapheSignatures(etat.signatures.filter(function (x) { return x.categorie === 'affaire'; }), jeudi(etat.semaine).getFullYear()); });
+    $('sig-tout').addEventListener('change', tableSignatures);
+    $('form-meteo').addEventListener('submit', enregistrerMeteo);
+    $('form-obj').addEventListener('submit', enregistrerReglages);
+    $('maj-hubspot').addEventListener('click', majHubspot);
+    $('lignes').addEventListener('change', function (e) { if (e.target.matches('select.meteo-ligne')) meteoLigne(e.target); });
+    document.querySelectorAll('.onglets button').forEach(function (b) { b.addEventListener('click', function () { onglet(b.dataset.onglet); }); });
+    await chargerCommerce();
+    var dernier = null; try { dernier = localStorage.getItem('cockpit-onglet'); } catch (e) { /* stockage indisponible */ }
+    if (dernier && RUBRIQUES[dernier]) onglet(dernier);
+  }
+  demarrer().catch(function (e) { if (!/non connecté|non configuré|profil inactif|réservé/.test(e.message)) console.error(e); });
+})();

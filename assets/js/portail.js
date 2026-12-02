@@ -85,7 +85,7 @@
     var manager = profil && (profil.role === 'directeur' || profil.role === 'admin');
     var cur = function (h) { return h === page ? ' aria-current="page"' : ''; };
     var html = '<div class="marque"><img src="' + racine + 'logo-harington.png" alt="Harington"><span>Portail du siège</span></div><ul>' +
-      '<li><a href="' + racine + 'index.html"' + cur('index.html') + '>Accueil</a></li>';
+      (profil && profil.role === 'admin' ? '<li><a href="' + racine + 'pilotage/index.html"' + cur('pilotage/index.html') + '>Cockpit PDG</a></li>' : '');
     ESPACES.forEach(function (e) {
       if (!e.href) { html += '<li><span class="inactif">' + esc(e.nom) + ' <small>bientôt</small></span></li>'; return; }
       html += '<li><a href="' + racine + e.href + '">' + esc(e.nom) + '</a><ul>';
@@ -97,7 +97,7 @@
     });
     var nomAff = profil ? ([profil.prenom, profil.nom].filter(Boolean).join(' ') || profil.email) : '';
     var ini = profil ? (((profil.prenom || '').charAt(0) + (profil.nom || '').charAt(0)) || profil.email.charAt(0)).toUpperCase() : '';
-    var roles = { commercial: 'Commercial', directeur: 'Directeur commercial', admin: 'Administrateur' };
+    var roles = { commercial: 'Commercial', directeur: 'Directeur commercial', admin: 'Direction générale' };
     html += '</ul><div class="moi"><span class="avatar" aria-hidden="true">' + esc(ini) + '</span><div><strong>' + esc(nomAff) +
       '</strong><span class="small" style="color: var(--bord)">' + esc(roles[profil && profil.role] || '') +
       '</span><button type="button" id="deconnexion">Se déconnecter</button></div></div>';
