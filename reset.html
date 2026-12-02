@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Nouveau mot de passe — Portail du siège Harington</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/portail.css">
+</head>
+<body data-racine="">
+<div class="connexion">
+  <form id="form-reset" class="carte" novalidate>
+    <h1 style="font-size: 24px">Nouveau mot de passe</h1>
+    <label>Mot de passe (12 caractères minimum)<input type="password" name="mdp" autocomplete="new-password" minlength="12" required></label>
+    <button class="bouton" type="submit">Enregistrer</button>
+    <p class="status" role="status"></p>
+  </form>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/portail.js"></script>
+<script>
+(function () {
+  'use strict';
+  var P = window.PORTAIL, f = document.getElementById('form-reset'), st = f.querySelector('.status');
+  f.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var mdp = new FormData(f).get('mdp') || '';
+    if (mdp.length < 12) { P.setStatus(st, 'Le mot de passe doit faire au moins 12 caractères.', 'error'); return; }
+    var r = await P.db.auth.updateUser({ password: mdp });
+    if (r.error) { P.setStatus(st, P.errText(r.error), 'error'); return; }
+    P.setStatus(st, 'Mot de passe enregistré. Redirection…', 'ok');
+    setTimeout(function () { location.replace('commerce/index.html'); }, 1200);
+  });
+})();
+</script>
+</body>
+</html>

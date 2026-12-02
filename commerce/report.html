@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Mon report hebdo — Commerce — Portail du siège</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/portail.css">
+</head>
+<body data-racine="../">
+<div class="app">
+  <nav class="nav" id="nav" aria-label="Espaces"></nav>
+  <main>
+    <div class="entete">
+      <div><span class="muted small">Commerce · Mon report hebdo</span><h1 id="titre">Mon report</h1></div>
+      <div class="actions">
+        <a class="bouton secondaire" id="prec" href="#" aria-label="Semaine précédente">← Semaine précédente</a>
+        <a class="bouton secondaire" id="suiv" href="#" aria-label="Semaine suivante">Semaine suivante →</a>
+      </div>
+    </div>
+    <div class="bandeau cache" id="verrou"></div>
+
+    <form id="form-report" novalidate style="display: flex; flex-direction: column; gap: 24px">
+      <div class="colonnes">
+        <section class="carte" aria-labelledby="t-chiffres">
+          <h2 id="t-chiffres">Mes chiffres de la semaine</h2>
+          <p class="slab small muted" style="margin: 0">Les besoins, positionnements, RDV et appels seront remplis automatiquement dès que Boond, HubSpot et Ringover seront branchés. En attendant, saisis-les ici.</p>
+          <label>Marge signée cette semaine (€)<input type="number" name="marge_signee" min="0" step="100" inputmode="decimal"></label>
+          <div class="champs" id="champs-indicateurs"></div>
+        </section>
+        <section class="carte" aria-labelledby="t-comm">
+          <h2 id="t-comm">Mon commentaire</h2>
+          <label>Faits marquants<textarea name="faits_marquants" maxlength="4000" rows="4"></textarea></label>
+          <label>Points de blocage<textarea name="blocages" maxlength="4000" rows="3"></textarea></label>
+          <label>Priorités de la semaine prochaine<textarea name="priorites" maxlength="4000" rows="3"></textarea></label>
+        </section>
+      </div>
+      <div class="actions" style="justify-content: flex-end">
+        <p class="status" role="status" style="margin-right: auto"></p>
+        <button class="bouton secondaire" type="submit" value="brouillon">Enregistrer le brouillon</button>
+        <button class="bouton" type="submit" value="envoye">Envoyer mon report</button>
+      </div>
+    </form>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../assets/js/config.js"></script>
+<script src="../assets/js/portail.js"></script>
+<script>
+(async function () {
+  'use strict';
+  var P = window.PORTAIL, db = P.db;
+  var ctx = await P.acces('commerce/report.html');
+  var moi = ctx.profil;
+  var param = new URLSearchParams(location.search).get('semaine');
+  var sem = P.lundi(param && P.parse(param) ? param : new Date());
+  var f = document.getElementById('form-report'), st = f.querySelector('.status');
+
+  document.getElementById('titre').textContent = 'Mon report — ' + P.semaineLabel(sem).replace('Semaine du', 'semaine du');
+  document.getElementById('prec').href = '?semaine=' + P.iso(P.ajoutJours(sem, -7));
+  document.getElementById('suiv').href = '?semaine=' + P.iso(P.ajoutJours(sem, 7));
+  if (P.ajoutJours(sem, 7) > new Date()) document.getElementById('suiv').classList.add('cache');
+
+  document.getElementById('champs-indicateurs').innerHTML = P.INDICATEURS.map(function (i) {
+    return '<label>' + P.esc(i.nom) + '<input type="number" name="' + i.cle + '" min="0" step="1" inputmode="numeric"></label>';
+  }).join('');
+
+  var r = await db.from('reports_hebdo').select('*').eq('user_id', moi.id).eq('semaine', P.iso(sem)).maybeSingle();
+  var rep = r.data;
+  if (rep) {
+    Array.prototype.forEach.call(f.elements, function (el) { if (el.name && rep[el.name] != null) el.value = rep[el.name]; });
+  }
+  if (rep && rep.statut === 'envoye') {
+    var v = document.getElementById('verrou');
+    v.textContent = 'Report envoyé le ' + new Date(rep.envoye_le).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) +
+      '. Pour le modifier, demande au directeur commercial de le rouvrir.';
+    v.classList.remove('cache');
+    Array.prototype.forEach.call(f.elements, function (el) { el.disabled = true; });
+  }
+
+  f.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var statut = e.submitter && e.submitter.value === 'envoye' ? 'envoye' : 'brouillon';
+    if (statut === 'envoye' && !confirm('Envoyer ton report ? Il ne sera plus modifiable sans l\'accord du directeur commercial.')) return;
+    var d = { user_id: moi.id, semaine: P.iso(sem), statut: statut };
+    Array.prototype.forEach.call(f.elements, function (el) {
+      if (!el.name) return;
+      d[el.name] = el.type === 'number' ? (el.value === '' ? 0 : Number(el.value)) : (el.value.trim() || null);
+    });
+    Array.prototype.forEach.call(f.querySelectorAll('button'), function (b) { b.disabled = true; });
+    P.setStatus(st, 'Enregistrement…');
+    var res = await db.from('reports_hebdo').upsert(d, { onConflict: 'user_id,semaine' }).select().single();
+    Array.prototype.forEach.call(f.querySelectorAll('button'), function (b) { b.disabled = false; });
+    if (res.error) { P.setStatus(st, P.errText(res.error), 'error'); return; }
+    if (statut === 'envoye') { location.replace('index.html'); return; }
+    P.setStatus(st, 'Brouillon enregistré.', 'ok');
+  });
+})().catch(function () { /* redirection déjà faite */ });
+</script>
+</body>
+</html>

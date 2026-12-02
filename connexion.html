@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Connexion — Portail du siège Harington</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/portail.css">
+</head>
+<body data-racine="">
+<div class="connexion" style="flex-direction: column; gap: 28px">
+  <img src="logo-harington.png" alt="Harington">
+  <div class="carte">
+    <h1 style="font-size: 24px; text-align: center">Portail du siège</h1>
+
+    <form id="form-connexion" novalidate style="display: flex; flex-direction: column; gap: 14px">
+      <label>Adresse e-mail Harington<input type="email" name="email" autocomplete="username" required></label>
+      <label>Mot de passe<input type="password" name="mdp" autocomplete="current-password" required></label>
+      <button class="bouton" type="submit">Se connecter</button>
+      <p class="status" role="status"></p>
+      <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 14px">
+        <a href="#" data-vue="inscription">Créer mon compte</a>
+        <a href="#" data-vue="oubli">Mot de passe oublié</a>
+      </div>
+    </form>
+
+    <form id="form-inscription" class="cache" novalidate style="display: flex; flex-direction: column; gap: 14px">
+      <div class="champs" style="grid-template-columns: 1fr 1fr">
+        <label>Prénom<input name="prenom" autocomplete="given-name" required></label>
+        <label>Nom<input name="nom" autocomplete="family-name" required></label>
+      </div>
+      <label>Adresse e-mail Harington<input type="email" name="email" autocomplete="email" required></label>
+      <label>Mot de passe (12 caractères minimum)<input type="password" name="mdp" autocomplete="new-password" minlength="12" required></label>
+      <button class="bouton" type="submit">Créer mon compte</button>
+      <p class="status" role="status"></p>
+      <a href="#" data-vue="connexion" style="font-size: 14px">J'ai déjà un compte</a>
+    </form>
+
+    <form id="form-oubli" class="cache" novalidate style="display: flex; flex-direction: column; gap: 14px">
+      <label>Adresse e-mail Harington<input type="email" name="email" autocomplete="email" required></label>
+      <button class="bouton" type="submit">Recevoir un lien de réinitialisation</button>
+      <p class="status" role="status"></p>
+      <a href="#" data-vue="connexion" style="font-size: 14px">Retour à la connexion</a>
+    </form>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/portail.js"></script>
+<script>
+(function () {
+  'use strict';
+  var P = window.PORTAIL, db = P.db;
+  var suite = new URLSearchParams(location.search).get('suite') || 'commerce/index.html';
+  if (!/^[a-z/-]+\.html$/.test(suite) || /connexion/.test(suite)) suite = 'commerce/index.html';
+  var forms = { connexion: 'form-connexion', inscription: 'form-inscription', oubli: 'form-oubli' };
+  document.querySelectorAll('[data-vue]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      Object.keys(forms).forEach(function (k) { document.getElementById(forms[k]).classList.toggle('cache', k !== a.dataset.vue); });
+      document.querySelector('#' + forms[a.dataset.vue] + ' input').focus();
+    });
+  });
+  if (!db) { P.setStatus(document.querySelector('#form-connexion .status'), "Le portail n'est pas encore relié à sa base de données.", 'error'); return; }
+  db.auth.getSession().then(function (r) { if (r.data && r.data.session) location.replace(suite); });
+  var harington = /@(harington\.fr|harington\.eu|harington-it\.fr)$/i;
+
+  function envoi(id, fn) {
+    var f = document.getElementById(id), st = f.querySelector('.status');
+    f.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var b = f.querySelector('[type=submit]'); b.disabled = true; P.setStatus(st, 'Un instant…');
+      try { await fn(new FormData(f), st); } catch (err) { P.setStatus(st, P.errText(err), 'error'); }
+      b.disabled = false;
+    });
+  }
+  envoi('form-connexion', async function (d) {
+    var r = await db.auth.signInWithPassword({ email: d.get('email').trim(), password: d.get('mdp') });
+    if (r.error) throw r.error;
+    location.replace(suite);
+  });
+  envoi('form-inscription', async function (d, st) {
+    var email = d.get('email').trim();
+    if (!harington.test(email)) throw new Error('Adresse non autorisée');
+    if ((d.get('mdp') || '').length < 12) throw new Error('Le mot de passe doit faire au moins 12 caractères.');
+    var r = await db.auth.signUp({ email: email, password: d.get('mdp'), options: {
+      data: { prenom: d.get('prenom').trim(), nom: d.get('nom').trim() },
+      emailRedirectTo: location.href.split('?')[0].replace(/connexion\.html$/, 'commerce/index.html') } });
+    if (r.error) throw r.error;
+    P.setStatus(st, 'Compte créé : confirmez votre adresse avec le lien reçu par e-mail.', 'ok');
+  });
+  envoi('form-oubli', async function (d, st) {
+    var r = await db.auth.resetPasswordForEmail(d.get('email').trim(), { redirectTo: location.href.split('?')[0].replace(/connexion\.html$/, 'reset.html') });
+    if (r.error) throw r.error;
+    P.setStatus(st, 'Si un compte existe pour cette adresse, un lien vient de lui être envoyé.', 'ok');
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Reporting de l'équipe — Commerce — Portail du siège</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/portail.css">
+</head>
+<body data-racine="../">
+<div class="app">
+  <nav class="nav" id="nav" aria-label="Espaces"></nav>
+  <main>
+    <div class="entete">
+      <div><span class="muted small">Commerce · Vue directeur commercial</span><h1>Reporting de l'équipe</h1></div>
+      <div class="actions">
+        <label>Période<select id="type"><option value="semaine">Semaine</option><option value="mois">Mois</option></select></label>
+        <label id="champ-semaine">Semaine du<input type="date" id="semaine"></label>
+        <label id="champ-mois" class="cache">Mois<input type="month" id="mois"></label>
+        <button class="bouton secondaire" type="button" id="export">Exporter (CSV)</button>
+      </div>
+    </div>
+
+    <section class="carte" aria-labelledby="t-obj">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline">
+        <h2 id="t-obj">Objectif de marge de l'équipe</h2><span class="muted small" id="annee"></span>
+      </div>
+      <div id="obj-equipe"></div>
+    </section>
+
+    <section class="carte" aria-labelledby="t-tab">
+      <h2 id="t-tab">Par commercial</h2>
+      <div class="tableau"><table>
+        <thead><tr><th>Commercial</th><th>Objectif annuel</th><th>Atteinte</th><th>Marge période</th><th>Signatures</th><th>Besoins</th><th>Position.</th><th>RDV découv.</th><th>RDV suivi</th><th>RDV autres</th><th>Appels</th><th>Reports</th></tr></thead>
+        <tbody id="lignes"><tr><td colspan="12" class="muted">Chargement…</td></tr></tbody>
+      </table></div>
+    </section>
+
+    <section class="carte" aria-labelledby="t-com">
+      <h2 id="t-com">Commentaires de la période</h2>
+      <div id="commentaires" class="slab" style="display: flex; flex-direction: column; gap: 14px; font-size: 14px; line-height: 1.5"></div>
+    </section>
+
+    <section class="carte" aria-labelledby="t-objs">
+      <h2 id="t-objs">Objectifs <span id="annee-obj"></span></h2>
+      <p class="slab small muted" style="margin: 0">Marge annuelle en euros, volumes d'activité attendus par semaine.</p>
+      <form id="form-obj" novalidate>
+        <div class="tableau"><table>
+          <thead><tr><th>Commercial</th><th>Marge annuelle (€)</th><th>Besoins / sem.</th><th>Position. / sem.</th><th>RDV découv. / sem.</th><th>RDV suivi / sem.</th><th>Appels / sem.</th></tr></thead>
+          <tbody id="objectifs"></tbody>
+        </table></div>
+        <div class="actions" style="justify-content: flex-end; margin-top: 16px">
+          <p class="status" role="status" style="margin-right: auto"></p>
+          <button class="bouton" type="submit">Enregistrer les objectifs</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../assets/js/config.js"></script>
+<script src="../assets/js/portail.js"></script>
+<script>
+(async function () {
+  'use strict';
+  var P = window.PORTAIL, db = P.db;
+  var ctx = await P.acces('commerce/equipe.html', { manager: true });
+  var auj = new Date(), annee = auj.getFullYear();
+  var type = document.getElementById('type'), champSem = document.getElementById('semaine'), champMois = document.getElementById('mois');
+  champSem.value = P.iso(P.lundi(auj));
+  champMois.value = annee + '-' + String(auj.getMonth() + 1).padStart(2, '0');
+  document.getElementById('annee').textContent = 'Année ' + annee;
+  document.getElementById('annee-obj').textContent = annee;
+
+  var pr = await db.from('profils').select('*').eq('actif', true).in('role', ['commercial', 'directeur']).order('nom');
+  var equipe = pr.data || [];
+  var nomDe = function (p) { return [p.prenom, p.nom].filter(Boolean).join(' ') || p.email; };
+  var CHAMPS_OBJ = ['marge_annuelle', 'hebdo_besoins', 'hebdo_positionnements', 'hebdo_rdv_decouverte', 'hebdo_rdv_suivi', 'hebdo_appels'];
+  var objectifs = {}, cumuls = {}, export_ = [];
+
+  async function chargerObjectifs() {
+    var o = await db.from('objectifs').select('*').eq('annee', annee);
+    objectifs = {}; (o.data || []).forEach(function (x) { objectifs[x.user_id] = x; });
+    var r = await db.from('reports_hebdo').select('user_id, semaine, marge_signee').gte('semaine', P.iso(P.lundi(new Date(annee, 0, 1)))).lte('semaine', annee + '-12-31');
+    cumuls = {}; (r.data || []).forEach(function (x) {
+      if (P.ajoutJours(x.semaine, 3).getFullYear() === annee) cumuls[x.user_id] = (cumuls[x.user_id] || 0) + Number(x.marge_signee || 0);
+    });
+    document.getElementById('objectifs').innerHTML = equipe.map(function (p) {
+      var ob = objectifs[p.id] || {};
+      return '<tr data-user="' + p.id + '"><td>' + P.esc(nomDe(p)) + '</td>' + CHAMPS_OBJ.map(function (c) {
+        return '<td><input type="number" min="0" step="' + (c === 'marge_annuelle' ? '1000' : '1') + '" name="' + c + '" value="' + (ob[c] != null ? ob[c] : '') + '" aria-label="' + P.esc(nomDe(p)) + ' ' + c.replace(/_/g, ' ') + '" style="max-width: ' + (c === 'marge_annuelle' ? 140 : 90) + 'px"></td>';
+      }).join('') + '</tr>';
+    }).join('') || '<tr><td colspan="7" class="muted">Aucun commercial inscrit pour le moment.</td></tr>';
+    var totObj = equipe.reduce(function (s, p) { return s + Number((objectifs[p.id] || {}).marge_annuelle || 0); }, 0);
+    var totCum = equipe.reduce(function (s, p) { return s + (cumuls[p.id] || 0); }, 0);
+    var att = P.partAnnee(auj);
+    document.getElementById('obj-equipe').innerHTML = totObj
+      ? '<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 14px"><span>Marge signée : <strong>' + P.eur(totCum) + '</strong> (' + P.pct(totCum, totObj) + ' %)</span><span>Objectif : <strong>' + P.eur(totObj) + '</strong></span></div>' +
+        P.barre(totCum, totObj, att) + '<p class="small muted" style="margin: 0">Repère rose : rythme attendu au ' + P.jour(auj) + ' (' + Math.round(att * 100) + ' % de l\'année).</p>'
+      : '<p class="slab muted" style="margin: 0">Les objectifs ' + annee + ' ne sont pas encore saisis (voir en bas de page).</p>';
+  }
+
+  async function chargerPeriode() {
+    var mode = type.value, debut, fin, nbSem;
+    document.getElementById('champ-semaine').classList.toggle('cache', mode !== 'semaine');
+    document.getElementById('champ-mois').classList.toggle('cache', mode !== 'mois');
+    var q = db.from('reports_hebdo').select('*');
+    if (mode === 'semaine') {
+      var l = P.lundi(champSem.value || auj); champSem.value = P.iso(l);
+      q = q.eq('semaine', P.iso(l)); nbSem = 1;
+    } else {
+      var m = champMois.value.split('-').map(Number); debut = new Date(m[0], m[1] - 1, 1); fin = new Date(m[0], m[1], 0);
+      q = q.gte('semaine', P.iso(P.ajoutJours(debut, -3))).lte('semaine', P.iso(P.ajoutJours(fin, -3)));
+      nbSem = 0; for (var x = P.lundi(P.ajoutJours(debut, -3)); x <= fin; x = P.ajoutJours(x, 7)) { var j = P.ajoutJours(x, 3); if (j >= debut && j <= fin) nbSem++; }
+    }
+    var r = await q.order('semaine');
+    var parUser = {}; (r.data || []).forEach(function (x) { (parUser[x.user_id] = parUser[x.user_id] || []).push(x); });
+    var cles = ['signatures', 'besoins', 'positionnements', 'rdv_decouverte', 'rdv_suivi', 'rdv_autres', 'appels'];
+    var total = { marge: 0, envoyes: 0 }; cles.forEach(function (c) { total[c] = 0; });
+    export_ = [['Commercial', 'Objectif annuel marge', 'Marge cumulée', 'Marge période'].concat(cles, ['Reports envoyés'])];
+    var html = equipe.map(function (p) {
+      var reps = parUser[p.id] || [], ob = objectifs[p.id] || {};
+      var s = { marge: 0, envoyes: 0 }; cles.forEach(function (c) { s[c] = 0; });
+      reps.forEach(function (x) { s.marge += Number(x.marge_signee || 0); if (x.statut === 'envoye') s.envoyes++; cles.forEach(function (c) { s[c] += x[c] || 0; }); });
+      Object.keys(s).forEach(function (k) { total[k] += s[k]; });
+      var att = ob.marge_annuelle ? P.pct(cumuls[p.id] || 0, ob.marge_annuelle) : null;
+      export_.push([nomDe(p), ob.marge_annuelle || '', cumuls[p.id] || 0, s.marge].concat(cles.map(function (c) { return s[c]; }), [s.envoyes + '/' + nbSem]));
+      var reouvrir = type.value === 'semaine' && reps[0] && reps[0].statut === 'envoye'
+        ? ' <button type="button" class="badge" data-rouvrir="' + reps[0].id + '" style="border: 0; cursor: pointer">Rouvrir</button>' : '';
+      return '<tr><td><a href="mensuel.html?user=' + p.id + '">' + P.esc(nomDe(p)) + '</a></td><td>' + P.eur(ob.marge_annuelle) + '</td><td>' +
+        (att != null ? '<div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px"><div class="barre petite"><span style="width: ' + Math.min(100, att) + '%"></span></div>' + att + ' %</div>' : '—') +
+        '</td><td>' + P.eur(s.marge) + '</td><td>' + cles.map(function (c) { return P.n0(s[c]); }).join('</td><td>') + '</td><td>' +
+        '<span class="badge ' + (s.envoyes >= nbSem ? 'envoye' : 'brouillon') + '">' + s.envoyes + ' / ' + nbSem + '</span>' + reouvrir + '</td></tr>';
+    }).join('');
+    html += '<tr class="total"><td>Total équipe</td><td></td><td></td><td>' + P.eur(total.marge) + '</td><td>' + cles.map(function (c) { return P.n0(total[c]); }).join('</td><td>') + '</td><td>' + total.envoyes + ' / ' + nbSem * equipe.length + '</td></tr>';
+    document.getElementById('lignes').innerHTML = equipe.length ? html : '<tr><td colspan="12" class="muted">Aucun commercial inscrit pour le moment.</td></tr>';
+    var com = [];
+    equipe.forEach(function (p) {
+      (parUser[p.id] || []).forEach(function (x) {
+        if (!x.faits_marquants && !x.blocages && !x.priorites) return;
+        com.push('<div><strong style="font-family: Poppins, sans-serif">' + P.esc(nomDe(p)) + '</strong> <span class="muted small">semaine du ' + P.esc(P.jour(x.semaine)) + '</span>' +
+          (x.faits_marquants ? '<div>' + P.esc(x.faits_marquants) + '</div>' : '') +
+          (x.blocages ? '<div class="alerte">Blocages : ' + P.esc(x.blocages) + '</div>' : '') +
+          (x.priorites ? '<div class="muted">Priorités : ' + P.esc(x.priorites) + '</div>' : '') + '</div>');
+      });
+    });
+    document.getElementById('commentaires').innerHTML = com.length ? com.join('') : '<span class="muted">Aucun commentaire sur la période.</span>';
+  }
+
+  document.getElementById('lignes').addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-rouvrir]');
+    if (!b || !confirm('Rouvrir ce report pour que le commercial puisse le modifier ?')) return;
+    var r = await db.from('reports_hebdo').update({ statut: 'brouillon' }).eq('id', b.dataset.rouvrir);
+    if (r.error) { alert(P.errText(r.error)); return; }
+    chargerPeriode();
+  });
+
+  document.getElementById('form-obj').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var st = e.target.querySelector('.status');
+    var lignes = Array.prototype.map.call(document.querySelectorAll('#objectifs tr[data-user]'), function (tr) {
+      var d = { user_id: tr.dataset.user, annee: annee, modifie_par: ctx.profil.id, modifie_le: new Date().toISOString() };
+      CHAMPS_OBJ.forEach(function (c) { var v = tr.querySelector('[name=' + c + ']').value; d[c] = v === '' ? null : Number(v); });
+      return d;
+    });
+    P.setStatus(st, 'Enregistrement…');
+    var r = await db.from('objectifs').upsert(lignes, { onConflict: 'user_id,annee' });
+    if (r.error) { P.setStatus(st, P.errText(r.error), 'error'); return; }
+    P.setStatus(st, 'Objectifs enregistrés.', 'ok');
+    await chargerObjectifs(); chargerPeriode();
+  });
+
+  document.getElementById('export').addEventListener('click', function () {
+    var csv = export_.map(function (l) { return l.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'reporting-commercial-' + (type.value === 'semaine' ? champSem.value : champMois.value) + '.csv';
+    a.click();
+  });
+
+  [type, champSem, champMois].forEach(function (el) { el.addEventListener('change', chargerPeriode); });
+  await chargerObjectifs();
+  chargerPeriode();
+})().catch(function () { /* redirection déjà faite */ });
+</script>
+</body>
+</html>

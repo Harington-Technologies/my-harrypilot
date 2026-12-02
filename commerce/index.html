@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Ma semaine — Commerce — Portail du siège</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/portail.css">
+</head>
+<body data-racine="../">
+<div class="app">
+  <nav class="nav" id="nav" aria-label="Espaces"></nav>
+  <main>
+    <div class="entete">
+      <div><span class="muted small" id="sous-titre">Commerce</span><h1 id="titre">Ma semaine</h1></div>
+      <div class="actions"><a class="bouton" id="lien-report" href="report.html">Préparer mon report</a></div>
+    </div>
+
+    <section class="carte" aria-labelledby="t-obj">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline">
+        <h2 id="t-obj">Mon objectif de marge</h2>
+        <span class="muted small" id="obj-annee"></span>
+      </div>
+      <div id="obj-contenu" class="muted">Chargement…</div>
+    </section>
+
+    <section class="carte" aria-labelledby="t-sem">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline">
+        <h2 id="t-sem">Cette semaine</h2>
+        <span id="statut-semaine"></span>
+      </div>
+      <div class="grille" id="tuiles"></div>
+    </section>
+
+    <section class="carte" aria-labelledby="t-hist">
+      <h2 id="t-hist">Mes dernières semaines</h2>
+      <div class="tableau"><table>
+        <thead><tr><th>Semaine</th><th>Marge signée</th><th>Signatures</th><th>Besoins</th><th>Position.</th><th>RDV découv.</th><th>RDV suivi</th><th>Appels</th><th>Report</th></tr></thead>
+        <tbody id="historique"><tr><td colspan="9" class="muted">Chargement…</td></tr></tbody>
+      </table></div>
+    </section>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../assets/js/config.js"></script>
+<script src="../assets/js/portail.js"></script>
+<script>
+(async function () {
+  'use strict';
+  var P = window.PORTAIL, db = P.db;
+  var ctx = await P.acces('commerce/index.html');
+  var moi = ctx.profil, annee = new Date().getFullYear(), sem = P.lundi(new Date());
+  document.getElementById('titre').textContent = 'Bonjour ' + (moi.prenom || '');
+  document.getElementById('sous-titre').textContent = 'Commerce · ' + P.semaineLabel(sem);
+  document.getElementById('obj-annee').textContent = 'Année ' + annee;
+
+  // Objectif annuel de marge
+  var oc = await P.objectifEtCumul(moi.id, annee), obj = oc.objectif;
+  var zone = document.getElementById('obj-contenu');
+  if (!obj || !obj.marge_annuelle) {
+    zone.innerHTML = '<p class="slab" style="margin: 0">Ton objectif ' + annee + " n'est pas encore saisi. Marge signée depuis le 1er janvier : <strong>" + P.eur(oc.cumul) + '</strong>.</p>';
+  } else {
+    var attendu = P.partAnnee(new Date()), p = P.pct(oc.cumul, obj.marge_annuelle);
+    var enAvance = oc.cumul >= obj.marge_annuelle * attendu;
+    zone.className = '';
+    zone.innerHTML =
+      '<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 14px"><span>Marge signée : <strong>' + P.eur(oc.cumul) + '</strong> (' + p + ' %)</span><span>Objectif : <strong>' + P.eur(obj.marge_annuelle) + '</strong></span></div>' +
+      P.barre(oc.cumul, obj.marge_annuelle, attendu) +
+      '<p class="small" style="margin: 0"><span class="' + (enAvance ? 'ok' : 'alerte') + '">' + (enAvance ? 'En avance' : 'En retard') + ' sur le rythme attendu (' + Math.round(attendu * 100) + ' % de l\'année écoulée).</span> Reste à signer : ' + P.eur(Math.max(0, obj.marge_annuelle - oc.cumul)) + '.</p>';
+  }
+
+  // Semaine en cours
+  var r = await db.from('reports_hebdo').select('*').eq('user_id', moi.id).eq('semaine', P.iso(sem)).maybeSingle();
+  var rep = r.data;
+  document.getElementById('statut-semaine').innerHTML = rep
+    ? '<span class="badge ' + rep.statut + '">' + (rep.statut === 'envoye' ? 'Report envoyé' : 'Brouillon') + '</span>'
+    : '<span class="badge brouillon">Report à préparer</span>';
+  document.getElementById('lien-report').href = 'report.html?semaine=' + P.iso(sem);
+  var tuiles = '<div class="tuile"><span class="small muted">Marge signée</span><span class="valeur">' + P.eur(rep ? rep.marge_signee : 0) + '</span></div>';
+  P.INDICATEURS.forEach(function (i) {
+    var v = rep ? rep[i.cle] : 0, c = obj && i.cible ? obj[i.cible] : null;
+    var etat = c != null ? (v >= c ? 'ok' : 'alerte') : '';
+    tuiles += '<div class="tuile"><span class="small muted">' + P.esc(i.nom) + '</span><span class="valeur ' + etat + '">' + P.n0(v) + '</span>' +
+      (c != null ? '<span class="cible">Objectif : ' + P.n0(c) + ' / semaine</span>' : '') + '</div>';
+  });
+  document.getElementById('tuiles').innerHTML = tuiles;
+
+  // Historique des 8 dernières semaines
+  var h = await db.from('reports_hebdo').select('*').eq('user_id', moi.id).order('semaine', { ascending: false }).limit(8);
+  var lignes = (h.data || []).map(function (x) {
+    return '<tr><td><a href="report.html?semaine=' + x.semaine + '">' + P.esc(P.semaineLabel(x.semaine).replace('Semaine du ', '')) + '</a></td><td>' + P.eur(x.marge_signee) + '</td><td>' +
+      [x.signatures, x.besoins, x.positionnements, x.rdv_decouverte, x.rdv_suivi, x.appels].map(P.n0).join('</td><td>') +
+      '</td><td><span class="badge ' + x.statut + '">' + (x.statut === 'envoye' ? 'Envoyé' : 'Brouillon') + '</span></td></tr>';
+  });
+  document.getElementById('historique').innerHTML = lignes.length ? lignes.join('') : '<tr><td colspan="9" class="muted">Aucun report pour le moment.</td></tr>';
+})().catch(function () { /* redirection déjà faite */ });
+</script>
+</body>
+</html>
