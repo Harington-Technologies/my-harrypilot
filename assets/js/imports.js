@@ -34,17 +34,19 @@
       ]
     },
     {
+      cle: 'production', titre: 'Production mensuelle (BP)', table: 'vsa_production', parAnnee: true,
+      aide: "Export VSA « Production mensuelle » : par mois, collaborateur et volet d'affaire, jours, prix de vente et coût par jour (PRJ, achat de sous-traitance ou prix facturé par l'entité du groupe). Alimente le BP du commerce. Les affaires miroirs intragroupe (I01_…) sont repérées et écartées des calculs.",
+      lire: lireProduction
+    },
+    {
+      cle: 'achats', titre: 'Factures fournisseurs (BP)', table: 'vsa_achats', parAnnee: true,
+      aide: "Export VSA « Liste des factures fournisseurs » : sous-traitance et charges rattachées aux affaires. Le BP ajoute à chaque affaire ses charges externes (régularisations, apports d'affaires, achats) ; la sous-traitance et les entités du groupe sont déjà au coût par jour de la production.",
+      lire: lireAchats
+    },
+    {
       cle: 'affaires', titre: 'Affaires', table: 'vsa_affaires', parAnnee: false,
-      aide: "Export VSA de la liste des affaires avec leur commercial. Sert à rattacher chaque affaire à un commercial ; le numéro (PRJHT26… = 2026) classe l'affaire en new business ou en embarqué.",
-      champs: [
-        { cle: 'code', nom: "Référence de l'affaire", requis: true, motifs: /r[ée]f[ée]rence|code|n[°o]/i },
-        { cle: 'commercial', nom: 'Commercial', requis: true, motifs: /commercial|vendeur|responsable/i },
-        { cle: 'client', nom: 'Client', motifs: /client|tiers/i },
-        { cle: 'titre', nom: 'Titre', motifs: /titre|libell|intitul|objet/i },
-        { cle: 'entite', nom: 'Entité', motifs: /entit|agence|soci[ée]t/i },
-        { cle: 'date_debut', nom: 'Date de début', motifs: /d[ée]but|start|date/i },
-        { cle: 'date_fin', nom: 'Date de fin', motifs: /fin|end/i }
-      ]
+      aide: "Export VSA « Liste des affaires » : commercial, client, état, objet et dates de chaque affaire. Sert à rattacher les affaires et leurs achats à un commercial ; le numéro (PRJHT26… = 2026) classe l'affaire en new business ou en embarqué.",
+      lire: lireAffaires
     }
   ];
   var etat = {}; // par type : { lignes, entetes, fichier, resultat }
@@ -154,6 +156,73 @@
         entite_affaire: c.entAff >= 0 ? texte(r[c.entAff]) : null, affaire: c.ref >= 0 ? texte(r[c.ref]) : null, objet: c.objet >= 0 ? texte(r[c.objet]) : null,
         type: c.type >= 0 ? texte(r[c.type]) : null, prestation: c.presta >= 0 ? texte(r[c.presta]) : null, pct_activite: nombre(r[c.pct]), jours: nombre(r[c.jours]),
         autres_uo: c.uo >= 0 ? nombre(r[c.uo]) : null, ca: nombre(r[c.ca]), cout: nombre(r[c.cout]), mb: nombre(r[c.mb]) });
+    });
+    return { lignes: out, annees: [], avert: '' };
+  }
+
+  function entetes(lignes) { return (lignes[0] || []).map(function (x) { return String(x || '').replace(/\s+/g, ' ').trim(); }); }
+  function nomPropre(v) { var t = texte(v); return t ? t.replace(/\s*\(S\/T\)\s*$/i, '').replace(/\s+/g, ' ').trim() : null; }
+  var INTRAGROUPE = /^I\d+_/;
+  var FOURNISSEURS_GROUPE = /^(MOVE OS|MOVE IT|HARINGTON MAROC SARL|BUWEI)\b/i;
+
+  // Production mensuelle : une ligne par mois, collaborateur et volet d'affaire.
+  function lireProduction(lignes) {
+    var h = entetes(lignes), idx = function (re) { return h.findIndex(function (x) { return re.test(x); }); };
+    var c = { mois: idx(/^mois\/ann/i), entite: idx(/^entit[ée] du collab/i), collab: idx(/^collaborateur$/i), fonction: idx(/^fonction$/i), client: idx(/^client$/i), clientFinal: idx(/^client final$/i),
+      entAff: idx(/^entit[ée] de l.affaire/i), ref: idx(/^r[ée]f\. affaire/i), com: idx(/^commercial de l.affaire/i), objet: idx(/^objet de l.affaire/i), volet: idx(/^volet de l.affaire/i),
+      type: idx(/^r[ée]gie\/forfait/i), jours: idx(/^nb de jours/i), pv: idx(/^pv\/j/i), total: idx(/^total ht/i), valo: idx(/^valorisation/i), ie: idx(/^interne\/externe/i), cout: idx(/^co[uû]t\/j/i) };
+    if (c.mois < 0 || c.collab < 0 || c.ref < 0 || c.jours < 0 || c.cout < 0) throw new Error("Colonnes « Mois/Année », « Collaborateur », « Réf. affaire », « Nb de jours » et « Coût/j » introuvables : ce n'est pas l'export Production mensuelle.");
+    var out = [], sansCout = 0;
+    lignes.slice(1).forEach(function (r) {
+      var p = periode(r[c.mois]), nom = nomPropre(r[c.collab]), aff = texte(r[c.ref]);
+      if (!p || !nom || !aff) return;
+      var j = nombre(r[c.jours]) || 0, cj = nombre(r[c.cout]), ca = nombre(r[c.total]) || 0;
+      if (cj == null) sansCout++;
+      var cout = j * (cj || 0);
+      out.push({ annee: p.annee, mois: p.mois, collaborateur: nom, entite_collab: texte(r[c.entite]), externe: /externe/i.test(String(r[c.ie] || '')), fonction: texte(r[c.fonction]),
+        client: texte(r[c.client]), client_final: texte(r[c.clientFinal]), entite_affaire: texte(r[c.entAff]), affaire: aff, commercial: nomPropre(r[c.com]), objet: texte(r[c.objet]),
+        volet: texte(r[c.volet]), type: texte(r[c.type]), valorisation: texte(r[c.valo]), jours: j, pv_jour: nombre(r[c.pv]), ca: ca, cout_jour: cj, cout: cout, marge: ca - cout,
+        intragroupe: INTRAGROUPE.test(aff) });
+    });
+    return { lignes: out, annees: uniques(out.map(function (x) { return x.annee; })), avert: sansCout ? sansCout + ' ligne(s) sans coût par jour' : '' };
+  }
+
+  // Factures fournisseurs : sous-traitance (note de réception) ou charge rattachée à une ou plusieurs affaires.
+  function lireAchats(lignes) {
+    var h = entetes(lignes), idx = function (re) { return h.findIndex(function (x) { return re.test(x); }); };
+    var c = { four: idx(/^fournisseur$/i), affect: idx(/^affectation$/i), date: idx(/^date$/i), per: idx(/^p[ée]riode comptable/i), num: idx(/^facture\/avoir/i), objet: idx(/^objet$/i),
+      st: idx(/^s\/t ou/i), compte: idx(/^charge ou achat \/ compte/i), aff: idx(/^charge ou achat \/ affaire/i), ht: idx(/^montant ht en devise d.entit/i) };
+    if (c.four < 0 || c.per < 0 || c.ht < 0) throw new Error("Colonnes « Fournisseur », « Période Comptable » et « Montant HT en devise d'entité » introuvables : ce n'est pas l'export Liste des factures fournisseurs.");
+    var out = [], sansAffaire = 0;
+    lignes.slice(1).forEach(function (r) {
+      var f = texte(r[c.four]);
+      if (!f || /^sous total/i.test(f)) return;
+      var p = periode(r[c.per]), m = nombre(r[c.ht]);
+      if (!p || m == null) return;
+      var st = c.st >= 0 ? texte(r[c.st]) : null, ch = c.aff >= 0 ? texte(r[c.aff]) : null;
+      var src = st || ch || '', ref = /(I\d+_)?PRJ[A-Z]*\d{6,}/.exec(src) || /\b[A-Z]{2}\d{5}P\d{2}\b/.exec(src);
+      var type = st ? 'sous_traitance' : ch ? 'charge' : 'autre';
+      if (type === 'charge' && !ref) sansAffaire++;
+      out.push({ annee: p.annee, mois: p.mois, fournisseur: f, affectation: nomPropre(r[c.affect]), date_facture: dateIso(r[c.date]), numero: texte(r[c.num]), objet: texte(r[c.objet]),
+        type: type, nature: c.compte >= 0 ? texte(r[c.compte]) : null, affaire: ref ? ref[0] : null, affaires_texte: src || null, montant_ht: m, intragroupe: FOURNISSEURS_GROUPE.test(f) });
+    });
+    return { lignes: out, annees: uniques(out.map(function (x) { return x.annee; })), avert: sansAffaire ? sansAffaire + ' charge(s) sans affaire reconnue' : '' };
+  }
+
+  // Liste des affaires : une ligne par affaire.
+  function lireAffaires(lignes) {
+    var h = entetes(lignes), idx = function (re) { return h.findIndex(function (x) { return re.test(x); }); };
+    var c = { ref: idx(/^r[ée]f[ée]rence$/i), com: idx(/^commercial$/i), client: idx(/^client$/i), clientFinal: idx(/^client final$/i), etat: idx(/^etat de l.affaire/i), objet: idx(/^objet$/i),
+      entite: idx(/^entit[ée]$/i), debut: idx(/^date de d[ée]but saisie/i), fin: idx(/^date de fin courante/i) };
+    if (c.ref < 0 || c.com < 0) throw new Error("Colonnes « Référence » et « Commercial » introuvables : ce n'est pas l'export Liste des affaires.");
+    var out = [], vu = {};
+    lignes.slice(1).forEach(function (r) {
+      var code = texte(r[c.ref]);
+      if (!code || vu[code]) return;
+      vu[code] = 1;
+      var objet = c.objet >= 0 ? texte(r[c.objet]) : null;
+      out.push({ code: code, commercial: nomPropre(r[c.com]), client: texte(r[c.client]), client_final: c.clientFinal >= 0 ? texte(r[c.clientFinal]) : null, etat: c.etat >= 0 ? texte(r[c.etat]) : null,
+        objet: objet, titre: objet, entite: c.entite >= 0 ? texte(r[c.entite]) : null, date_debut: c.debut >= 0 ? dateIso(r[c.debut]) : null, date_fin: c.fin >= 0 ? dateIso(r[c.fin]) : null });
     });
     return { lignes: out, annees: [], avert: '' };
   }
@@ -304,6 +373,14 @@
     if (t.cle === 'rentabilite') {
       var sm = function (k) { return l.reduce(function (a, x) { return a + (x[k] || 0); }, 0); };
       return '<p class="small muted" style="margin: 0">' + n0(uniques(l.map(function (x) { return x.affaire; })).length) + ' contrats · ' + n0(uniques(l.map(function (x) { return x.commercial; })).length) + ' commerciaux · CA production ' + P.eur(sm('ca_production')) + ' · marge production ' + P.eur(sm('marge_production')) + ' · CA facturé ' + P.eur(sm('ca_facture')) + '</p>';
+    }
+    if (t.cle === 'production') {
+      var ext = l.filter(function (x) { return !x.intragroupe; }), sp = function (k) { return ext.reduce(function (a, x) { return a + (x[k] || 0); }, 0); };
+      return '<p class="small muted" style="margin: 0">' + n0(uniques(ext.map(function (x) { return x.affaire; })).length) + ' affaires · ' + n0(uniques(ext.map(function (x) { return x.collaborateur; })).length) + ' collaborateurs · CA ' + P.eur(sp('ca')) + ' · coût ' + P.eur(sp('cout')) + ' · marge ' + P.eur(sp('marge')) + ' · ' + n0(l.length - ext.length) + ' lignes intragroupe écartées</p>';
+    }
+    if (t.cle === 'achats') {
+      var chg = l.filter(function (x) { return x.type === 'charge' && !x.intragroupe && x.affaire; });
+      return '<p class="small muted" style="margin: 0">' + n0(l.filter(function (x) { return x.type === 'sous_traitance'; }).length) + ' factures de sous-traitance (déjà au coût par jour) · ' + n0(chg.length) + ' charges rattachées à une affaire, hors groupe : ' + P.eur(chg.reduce(function (a, x) { return a + x.montant_ht; }, 0)) + '</p>';
     }
     if (t.cle === 'cra') {
       var j = l.reduce(function (s, x) { return s + x.jours; }, 0);

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>BP — Commerce — Portail du siège</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/portail.css?v=18">
+<link rel="stylesheet" href="../assets/css/pilotage.css?v=18">
+</head>
+<body data-racine="../">
+<div class="app">
+  <nav class="nav" id="nav" aria-label="Espaces"></nav>
+  <main>
+    <div class="entete">
+      <div><span class="muted small">Commerce · Direction</span><h1>BP</h1></div>
+      <div class="actions">
+        <label>Année<select id="annee"></select></label>
+        <label>Commercial<select id="com"><option value="">Tous les commerciaux</option></select></label>
+        <label>Mois<select id="mois"><option value="0">Cumul</option></select></label>
+      </div>
+    </div>
+
+    <div id="contenu"><p class="muted">Chargement…</p></div>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../assets/js/config.js?v=18"></script>
+<script src="../assets/js/portail.js?v=18"></script>
+<script src="../assets/js/bp.js?v=18"></script>
+</body>
+</html>

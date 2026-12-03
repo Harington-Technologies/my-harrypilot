@@ -1,0 +1,189 @@
+// Commerce › BP : affaires par commercial et par mois de production, détaillées par collaborateur, avec les achats rattachés.
+(function () {
+  'use strict';
+  var P = window.PORTAIL, db = P.db, esc = P.esc, n0 = P.n0, eur = P.eur;
+  var $ = function (id) { return document.getElementById(id); };
+  var MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+  var MC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  var etat = { annee: new Date().getFullYear(), com: '', mois: 0, lignes: [], ouvertes: {}, filtre: '' };
+
+  function cle(nom) { return String(nom || 'Sans commercial').toUpperCase().replace(/\s+/g, ' ').trim(); }
+  function tx(m, ca) { var p = P.pct(m, ca); return p == null ? '—' : p + ' %'; }
+  function parJour(v, j) { return j ? eur(v / j) : '—'; }
+  function classeMarge(m) { return m < 0 ? ' class="alerte"' : ''; }
+  // New business : affaire créée l'année du BP (PRJHT26…). Les affaires Mecalux recréées par projet restent de l'embarqué.
+  function categorie(l) {
+    var m = /PRJ[A-Z]*(\d{2})\d{2}/.exec(l.affaire || '');
+    if (m && m[1] === String(etat.annee).slice(2) && !/MECALUX/i.test(l.client || '')) return 'nb';
+    return 'emb';
+  }
+
+  async function charger() {
+    $('contenu').innerHTML = '<p class="muted">Chargement…</p>';
+    var tout = [], pas = 1000;
+    for (var de = 0; ; de += pas) {
+      var r = await db.from('bp_lignes').select('*').eq('annee', etat.annee).order('affaire').order('mois').range(de, de + pas - 1);
+      if (r.error) { $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(r.error)) + '</div>'; return; }
+      tout = tout.concat(r.data || []);
+      if (!r.data || r.data.length < pas) break;
+    }
+    tout.forEach(function (l) { l.cle = cle(l.commercial); l.cat = categorie(l); ['jours', 'ca', 'cout', 'marge'].forEach(function (k) { l[k] = l[k] == null ? null : Number(l[k]); }); });
+    etat.lignes = tout;
+    listes();
+    afficher();
+  }
+
+  function listes() {
+    var noms = {};
+    etat.lignes.forEach(function (l) { if (!noms[l.cle] || l.nature_ligne === 'collaborateur') noms[l.cle] = l.commercial || 'Sans commercial'; });
+    var cles = Object.keys(noms).sort();
+    if (etat.com && !noms[etat.com]) etat.com = '';
+    $('com').innerHTML = '<option value="">Tous les commerciaux</option>' + cles.map(function (k) { return '<option value="' + esc(k) + '"' + (k === etat.com ? ' selected' : '') + '>' + esc(noms[k]) + '</option>'; }).join('');
+    var mois = {}; etat.lignes.forEach(function (l) { mois[l.mois] = 1; });
+    var ms = Object.keys(mois).map(Number).sort(function (a, b) { return a - b; });
+    if (etat.mois && !mois[etat.mois]) etat.mois = 0;
+    $('mois').innerHTML = '<option value="0">Cumul ' + (ms.length ? MC[ms[0] - 1] + ' – ' + MC[ms[ms.length - 1] - 1] : '') + '</option>' +
+      ms.map(function (m) { return '<option value="' + m + '"' + (m === etat.mois ? ' selected' : '') + '>' + MOIS[m - 1] + '</option>'; }).join('');
+  }
+
+  function somme(l) {
+    var s = { jours: 0, ca: 0, cout: 0, marge: 0, coutProd: 0, achats: 0, caProd: 0 };
+    l.forEach(function (x) {
+      s.ca += x.ca || 0; s.cout += x.cout || 0; s.marge += x.marge || 0;
+      if (x.nature_ligne === 'collaborateur') { s.jours += x.jours || 0; s.coutProd += x.cout || 0; } else s.achats += x.cout || 0;
+    });
+    return s;
+  }
+  function grouper(l, f) { var g = {}; l.forEach(function (x) { var k = f(x); (g[k] = g[k] || []).push(x); }); return g; }
+
+  function afficher() {
+    var base = etat.lignes.filter(function (l) { return !etat.com || l.cle === etat.com; });
+    var lignes = base.filter(function (l) { return !etat.mois || l.mois === etat.mois; });
+    if (!etat.lignes.length) {
+      $('contenu').innerHTML = '<div class="carte"><p class="vide">Aucune donnée de production pour ' + etat.annee + '. Importez dans la rubrique Imports la « Production mensuelle » de VSA, puis la « Liste des factures fournisseurs » et la « Liste des affaires ».</p>' +
+        '<a class="bouton" href="../imports/index.html">Aller aux imports</a></div>';
+      return;
+    }
+    var s = somme(lignes), nb = somme(lignes.filter(function (l) { return l.cat === 'nb'; }));
+    var nbAff = Object.keys(grouper(lignes, function (l) { return l.affaire; })).length;
+    var html = '<div class="grille">' +
+      tuile('CA production', eur(s.ca), n0(s.jours) + ' jours') +
+      tuile('Coût', eur(s.cout), 'dont achats ' + eur(s.achats)) +
+      tuile('Marge', eur(s.marge), tx(s.marge, s.ca) + ' du CA', s.marge < 0 ? 'alerte' : '') +
+      tuile('PV moyen / jour', parJour(s.ca, s.jours), 'coût / jour ' + parJour(s.cout, s.jours) + ' achats compris') +
+      tuile('Marge / jour', parJour(s.marge, s.jours), 'achats compris') +
+      tuile('New business', eur(nb.marge), 'marge · ' + tx(nb.marge, s.marge) + ' du total') +
+      tuile('Affaires', n0(nbAff), n0(Object.keys(grouper(lignes.filter(function (l) { return l.nature_ligne === 'collaborateur'; }), function (l) { return l.libelle; })).length) + ' collaborateurs') +
+      '</div>';
+    html += '<div class="carte"><div class="ligne-titre"><h2>Marge par mois de production</h2><span class="legende"><span><i style="background: var(--bleu)"></i>Embarqué</span><span><i style="background: var(--rose)"></i>New business</span></span></div>' + graphe(base) + '</div>';
+    if (!etat.com) html += tableCommerciaux(lignes);
+    html += tableAffaires(lignes);
+    html += '<p class="source">Source : VSA, production mensuelle (mois du CRA) et factures fournisseurs. Coût par jour : PRJ pour un salarié, prix d\'achat pour un sous-traitant, prix facturé par l\'entité pour les collaborateurs du groupe. Les affaires miroirs intragroupe (I01_…) sont écartées. Les achats ajoutent les charges externes rattachées à l\'affaire (régularisations, apports d\'affaires, achats). New business : affaire créée en ' + etat.annee + ' (hors affaires Mecalux recréées par projet).</p>';
+    $('contenu').innerHTML = html;
+    brancher();
+  }
+
+  function tuile(nom, valeur, sous, classe) {
+    return '<div class="tuile"><span class="nom">' + esc(nom) + '</span><span class="valeur' + (classe ? ' ' + classe : '') + '">' + valeur + '</span><span class="cible">' + (sous || '') + '</span></div>';
+  }
+
+  // Barres empilées embarqué / new business par mois.
+  function graphe(l) {
+    var g = grouper(l, function (x) { return x.mois; }), ms = [];
+    for (var m = 1; m <= 12; m++) { var x = g[m] || []; ms.push({ m: m, emb: somme(x.filter(function (y) { return y.cat === 'emb'; })).marge, nb: somme(x.filter(function (y) { return y.cat === 'nb'; })).marge }); }
+    var max = Math.max.apply(null, ms.map(function (x) { return Math.max(0, x.emb) + Math.max(0, x.nb); }).concat([1]));
+    var L = 760, H = 220, bas = 190, haut = 20, larg = L / 12;
+    var svg = '<svg viewBox="0 0 ' + L + ' ' + H + '" role="img" aria-label="Marge par mois"><line x1="0" x2="' + L + '" y1="' + bas + '" y2="' + bas + '" stroke="var(--bord)"></line>';
+    ms.forEach(function (x, i) {
+      var he = Math.max(0, x.emb) / max * (bas - haut), hn = Math.max(0, x.nb) / max * (bas - haut), xx = i * larg + larg * 0.2, w = larg * 0.6;
+      var sel = etat.mois === x.m ? ' stroke="var(--texte)" stroke-width="1.5"' : '';
+      svg += '<g data-mois="' + x.m + '" style="cursor: pointer"><title>' + MOIS[i] + ' : embarqué ' + eur(x.emb) + ', new business ' + eur(x.nb) + '</title>' +
+        '<rect x="' + xx + '" y="' + (bas - he) + '" width="' + w + '" height="' + he + '" fill="var(--bleu)"' + sel + '></rect>' +
+        '<rect x="' + xx + '" y="' + (bas - he - hn) + '" width="' + w + '" height="' + hn + '" fill="var(--rose)"' + sel + '></rect>' +
+        (x.emb + x.nb ? '<text x="' + (xx + w / 2) + '" y="' + (bas - he - hn - 5) + '" text-anchor="middle">' + Math.round((x.emb + x.nb) / 1000) + ' k</text>' : '') +
+        '<text x="' + (xx + w / 2) + '" y="' + (bas + 18) + '" text-anchor="middle">' + MC[i] + '</text><rect x="' + i * larg + '" y="0" width="' + larg + '" height="' + H + '" fill="transparent"></rect></g>';
+    });
+    return '<div class="graphe">' + svg + '</svg></div><p class="source">Cliquez sur un mois pour l\'afficher seul.</p>';
+  }
+
+  function tableCommerciaux(l) {
+    var g = grouper(l, function (x) { return x.cle; }), noms = {};
+    l.forEach(function (x) { if (x.nature_ligne === 'collaborateur' || !noms[x.cle]) noms[x.cle] = x.commercial || 'Sans commercial'; });
+    var rangs = Object.keys(g).map(function (k) {
+      var x = g[k], s = somme(x);
+      return { k: k, nom: noms[k], s: s, emb: somme(x.filter(function (y) { return y.cat === 'emb'; })).marge, nb: somme(x.filter(function (y) { return y.cat === 'nb'; })).marge, aff: Object.keys(grouper(x, function (y) { return y.affaire; })).length };
+    }).sort(function (a, b) { return b.s.marge - a.s.marge; });
+    var t = somme(l);
+    return '<div class="carte"><h2>Par commercial</h2><div class="tableau"><table><thead><tr><th>Commercial</th><th>Affaires</th><th>Jours</th><th>CA</th><th>Coût</th><th>Marge</th><th>%</th><th>Marge / jour</th><th>Marge embarqué</th><th>Marge new business</th></tr></thead><tbody>' +
+      rangs.map(function (r) {
+        return '<tr><td><button type="button" class="lien" data-com="' + esc(r.k) + '">' + esc(r.nom) + '</button></td><td>' + n0(r.aff) + '</td><td>' + n0(r.s.jours) + '</td><td>' + eur(r.s.ca) + '</td><td>' + eur(r.s.cout) + '</td><td' + classeMarge(r.s.marge) + '>' + eur(r.s.marge) + '</td><td>' + tx(r.s.marge, r.s.ca) + '</td><td>' + parJour(r.s.marge, r.s.jours) + '</td><td>' + eur(r.emb) + '</td><td>' + eur(r.nb) + '</td></tr>';
+      }).join('') +
+      '<tr class="total"><td>Total</td><td>' + n0(Object.keys(grouper(l, function (y) { return y.affaire; })).length) + '</td><td>' + n0(t.jours) + '</td><td>' + eur(t.ca) + '</td><td>' + eur(t.cout) + '</td><td>' + eur(t.marge) + '</td><td>' + tx(t.marge, t.ca) + '</td><td>' + parJour(t.marge, t.jours) + '</td><td></td><td></td></tr>' +
+      '</tbody></table></div></div>';
+  }
+
+  function tableAffaires(l) {
+    var g = grouper(l, function (x) { return x.affaire; });
+    var aff = Object.keys(g).map(function (k) {
+      var x = g[k], prem = x.find(function (y) { return y.nature_ligne === 'collaborateur'; }) || x[0];
+      return { ref: k, lignes: x, s: somme(x), client: prem.client, objet: prem.objet, cat: prem.cat, type: prem.type, commercial: prem.commercial };
+    });
+    var f = etat.filtre.toLowerCase();
+    if (f) aff = aff.filter(function (a) { return [a.ref, a.client, a.objet, a.commercial].concat(a.lignes.map(function (y) { return y.libelle; })).join(' ').toLowerCase().indexOf(f) >= 0; });
+    aff.sort(function (a, b) { return b.s.marge - a.s.marge; });
+    var corps = aff.map(function (a) {
+      var ouvert = !!etat.ouvertes[a.ref], s = a.s;
+      var tr = '<tr class="affaire"><td><button type="button" class="deplier" aria-expanded="' + ouvert + '" data-aff="' + esc(a.ref) + '"><span class="chevron-t" aria-hidden="true"></span>' + esc(a.ref) + '</button> ' +
+        '<span class="etiquette ' + a.cat + '">' + (a.cat === 'nb' ? 'NB' : 'Emb.') + '</span>' + (a.type && !/REGIE/i.test(a.type) ? ' <span class="etiquette">' + esc(a.type.toLowerCase()) + '</span>' : '') +
+        '<span class="note">' + esc([a.client, a.objet].filter(Boolean).join(' · ')) + (etat.com ? '' : ' · ' + esc(a.commercial || '')) + '</span></td>' +
+        '<td>' + n0(s.jours) + '</td><td>' + parJour(s.ca, s.jours) + '</td><td>' + parJour(s.cout, s.jours) + '</td><td>' + parJour(s.marge, s.jours) + '</td>' +
+        '<td>' + eur(s.ca) + '</td><td>' + eur(s.cout) + '</td><td' + classeMarge(s.marge) + '>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td></tr>';
+      if (ouvert) {
+        var col = grouper(a.lignes.filter(function (y) { return y.nature_ligne === 'collaborateur'; }), function (y) { return y.libelle; });
+        tr += Object.keys(col).sort().map(function (n) {
+          var c = somme(col[n]), ext = col[n][0].externe;
+          return '<tr class="detail"><td>' + esc(n) + (ext ? ' <span class="etiquette">externe</span>' : '') + '</td><td>' + n0(c.jours) + '</td><td>' + parJour(c.ca, c.jours) + '</td><td>' + parJour(c.cout, c.jours) + '</td><td' + classeMarge(c.marge) + '>' + parJour(c.marge, c.jours) + '</td><td>' + eur(c.ca) + '</td><td>' + eur(c.cout) + '</td><td' + classeMarge(c.marge) + '>' + eur(c.marge) + '</td><td>' + tx(c.marge, c.ca) + '</td></tr>';
+        }).join('');
+        var ach = a.lignes.filter(function (y) { return y.nature_ligne === 'achat'; });
+        if (ach.length) {
+          var ga = grouper(ach, function (y) { return y.libelle; });
+          tr += Object.keys(ga).map(function (n) {
+            var c = somme(ga[n]);
+            return '<tr class="detail achat"><td>Achat : ' + esc(n) + '</td><td></td><td></td><td></td><td></td><td></td><td>' + eur(c.cout) + '</td><td' + classeMarge(c.marge) + '>' + eur(c.marge) + '</td><td></td></tr>';
+          }).join('');
+        }
+      }
+      return tr;
+    }).join('');
+    return '<div class="carte"><div class="ligne-titre"><h2>Affaires' + (etat.mois ? ' — ' + MOIS[etat.mois - 1] : '') + ' <span class="muted small">' + n0(aff.length) + '</span></h2>' +
+      '<label class="en-ligne">Rechercher<input type="search" id="filtre" value="' + esc(etat.filtre) + '" placeholder="Affaire, client, collaborateur…"></label></div>' +
+      '<div class="actions"><button type="button" class="bouton secondaire" id="tout-ouvrir">Tout déplier</button><button type="button" class="bouton secondaire" id="tout-fermer">Tout replier</button></div>' +
+      '<div class="tableau"><table class="bp"><thead><tr><th>Affaire / collaborateur</th><th>Jours</th><th>PV / jour</th><th>Coût / jour</th><th>Marge / jour</th><th>CA</th><th>Coût</th><th>Marge</th><th>%</th></tr></thead><tbody>' +
+      (corps || '<tr><td colspan="9" class="muted">Aucune affaire.</td></tr>') + '</tbody></table></div></div>';
+  }
+
+  function brancher() {
+    document.querySelectorAll('[data-aff]').forEach(function (b) {
+      b.addEventListener('click', function () { var k = b.dataset.aff; etat.ouvertes[k] = !etat.ouvertes[k]; afficher(); var n = document.querySelector('[data-aff="' + CSS.escape(k) + '"]'); if (n) n.focus(); });
+    });
+    document.querySelectorAll('[data-com]').forEach(function (b) { b.addEventListener('click', function () { etat.com = b.dataset.com; $('com').value = etat.com; afficher(); window.scrollTo(0, 0); }); });
+    document.querySelectorAll('[data-mois]').forEach(function (g) { g.addEventListener('click', function () { var m = Number(g.dataset.mois); etat.mois = etat.mois === m ? 0 : m; $('mois').value = String(etat.mois); afficher(); }); });
+    var f = $('filtre');
+    if (f) f.addEventListener('input', function () { etat.filtre = f.value; var pos = f.selectionStart; afficher(); var n = $('filtre'); n.focus(); n.setSelectionRange(pos, pos); });
+    var o = $('tout-ouvrir'), c = $('tout-fermer');
+    if (o) o.addEventListener('click', function () { document.querySelectorAll('[data-aff]').forEach(function (b) { etat.ouvertes[b.dataset.aff] = true; }); afficher(); });
+    if (c) c.addEventListener('click', function () { etat.ouvertes = {}; afficher(); });
+  }
+
+  async function demarrer() {
+    var a = await P.acces('commerce/bp.html');
+    if (a.profil.role !== 'admin') { location.replace(P.racine + 'commerce/index.html'); return; }
+    var an = new Date().getFullYear(), sel = $('annee');
+    for (var y = an - 1; y <= an + 1; y++) sel.insertAdjacentHTML('beforeend', '<option' + (y === an ? ' selected' : '') + '>' + y + '</option>');
+    sel.addEventListener('change', function () { etat.annee = Number(sel.value); etat.ouvertes = {}; charger(); });
+    $('com').addEventListener('change', function () { etat.com = $('com').value; etat.ouvertes = {}; afficher(); });
+    $('mois').addEventListener('change', function () { etat.mois = Number($('mois').value); afficher(); });
+    await charger();
+  }
+  demarrer().catch(function (e) { if (!/non connecté|non configuré|profil inactif|réservé/.test(e.message)) console.error(e); });
+})();

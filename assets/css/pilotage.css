@@ -42,3 +42,21 @@ input:disabled, select:disabled { background: var(--fond); border-style: dashed;
 .apercu { display: flex; flex-direction: column; gap: 10px; }
 .apercu:empty { display: none; }
 #cartes { display: flex; flex-direction: column; gap: 24px; }
+
+/* BP */
+button.lien { background: none; border: 0; padding: 0; font: inherit; font-weight: 500; color: var(--bleu); text-decoration: underline; cursor: pointer; text-align: left; }
+.etiquette { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; background: var(--fond); color: var(--texte-2); vertical-align: middle; }
+.etiquette.nb { background: var(--rose-clair); color: var(--rose-texte); }
+.etiquette.emb { background: #E6ECF5; color: var(--bleu); }
+table.bp td:first-child { white-space: normal; min-width: 280px; }
+table.bp tr.affaire td { border-top: 1px solid var(--bord); }
+table.bp tr.detail td { background: var(--fond); font-size: 13px; padding-top: 8px; padding-bottom: 8px; }
+table.bp tr.detail td:first-child { padding-left: 34px; }
+table.bp tr.achat td:first-child { font-style: italic; }
+button.deplier { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--bleu); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; }
+.chevron-t { width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
+button.deplier[aria-expanded="true"] .chevron-t { transform: rotate(45deg); }
+.valeur.alerte { color: var(--rose-texte); }
+#contenu .tuile .valeur { font-size: 22px; white-space: nowrap; }
+#contenu .grille { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+#contenu { display: flex; flex-direction: column; gap: 24px; }
