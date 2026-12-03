@@ -97,15 +97,15 @@
       var du = ot ? prime * (temporis ? mois / 12 : 1) * rt / ot : 0, est = ot ? prime * pt / ot : 0;
       html += '<div class="tableau"><table><thead><tr><th>Affaires</th><th>Objectif</th><th>Réalisé</th><th>Atteinte YTD</th><th>Proj. réalisé 12 mois</th><th>Proj. % réalisé</th></tr></thead><tbody>' +
         ligne('Embarqué', num(o.marge_embarque), re, pe) + ligne('New business', num(o.marge_new_business), rn, pn) + ligne('Total', ot, rt, pt, 'total') +
-        '<tr><td>Seuil d\'atteinte (' + Math.round(seuil * 100) + ' %)</td><td>' + eur(cible) + '</td><td></td><td></td><td><span class="' + (ok ? 'ok' : 'alerte') + '">' + (ok ? 'Atteint' : 'Non atteint') + '</span></td><td></td></tr>' +
-        '</tbody></table></div>' +
+        (ot ? '<tr><td>Seuil d\'atteinte (' + Math.round(seuil * 100) + ' %)</td><td>' + eur(cible) + '</td><td></td><td></td><td><span class="' + (ok ? 'ok' : 'alerte') + '">' + (ok ? 'Atteint' : 'Non atteint') + '</span></td><td></td></tr>' : '') +
+        '</tbody></table></div>' + (!ot || !prime ? '<p class="vide">Pas d\'objectif ou de prime ' + etat.annee + ' : la rémunération variable n\'est pas calculée.</p>' :
         '<div class="grille">' +
         tuileS('Prime annuelle', eur(prime), eur(prime / 12) + ' / mois · avance ' + eur(avM2) + ' / mois') +
         tuileS('Dû à date', eur(du), (temporis ? 'prorata ' + mois + '/12 · ' : '') + 'avancé ' + eur(av2)) +
         tuileS('Solde à date', eur(du - av2), (du - av2) >= 0 ? 'à verser' : 'avancé en trop', (du - av2) >= 0 ? '' : 'alerte') +
         tuileS('Estimé ' + etat.annee, eur(est), 'versé estimé ' + eur(vs2)) +
         tuileS('Solde estimé', eur(est - vs2), (est - vs2) >= 0 ? 'à verser en fin d\'année' : 'avancé en trop', (est - vs2) >= 0 ? '' : 'alerte') +
-        '</div>';
+        '</div>');
     }
     var cpe = Number(a.ca_prod_embarque) || 0, cpn = Number(a.ca_prod_newbiz) || 0, tme = num(a.taux_marge_embarque), tmn = num(a.taux_marge_newbiz);
     if (cpe || cpn) {
