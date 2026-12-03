@@ -77,8 +77,8 @@
       { nom: "Reporting de l'équipe", href: 'commerce/equipe.html', manager: true },
       { nom: 'Objectifs et primes', href: 'commerce/objectifs.html', admin: true }
     ] },
-    { nom: 'Marketing' }, { nom: 'Finance' }, { nom: 'RH' }, { nom: 'ADV' },
-    { nom: 'Compta & Achats' }, { nom: 'Direction technique' }
+    { nom: 'Marketing' }, { nom: 'Finance', onglet: 'finance' }, { nom: 'RH', onglet: 'rh' }, { nom: 'ADV', onglet: 'adv' },
+    { nom: 'Compta & Achats', onglet: 'achats' }, { nom: 'Direction technique', onglet: 'direction_technique' }
   ];
   function menu(profil, page) {
     var nav = document.getElementById('nav');
@@ -99,7 +99,11 @@
     if (profil && profil.role === 'admin') html += groupe('cockpit', 'Cockpit PDG', [{ nom: 'Tableau de bord', href: 'pilotage/index.html' }]);
     if (profil && profil.role === 'admin') html += groupe('imports', 'Imports', [{ nom: 'Imports VSA', href: 'imports/index.html' }]);
     ESPACES.forEach(function (e) {
-      if (!e.href) { html += '<li><span class="inactif">' + esc(e.nom) + ' <small>bientôt</small></span></li>'; return; }
+      if (!e.href) {
+        // Pour l'admin, les fonctions sans espace dédié ouvrent leur onglet du cockpit.
+        if (e.onglet && profil && profil.role === 'admin') { html += '<li><a href="' + racine + 'pilotage/index.html?onglet=' + e.onglet + '">' + esc(e.nom) + '</a></li>'; return; }
+        html += '<li><span class="inactif">' + esc(e.nom) + ' <small>bientôt</small></span></li>'; return;
+      }
       html += groupe(e.nom.toLowerCase(), e.nom, e.sous.filter(function (x) {
         return !(x.manager && !manager) && !(x.admin && !(profil && profil.role === 'admin'));
       }));

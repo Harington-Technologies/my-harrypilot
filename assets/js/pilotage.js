@@ -425,7 +425,8 @@
     $('lignes').addEventListener('change', function (e) { if (e.target.matches('select.meteo-ligne')) meteoLigne(e.target); });
     document.querySelectorAll('.onglets button').forEach(function (b) { b.addEventListener('click', function () { onglet(b.dataset.onglet); }); });
     await chargerCommerce();
-    var dernier = null; try { dernier = localStorage.getItem('cockpit-onglet'); } catch (e) { /* stockage indisponible */ }
+    var dernier = new URLSearchParams(location.search).get('onglet');
+    if (!dernier) { try { dernier = localStorage.getItem('cockpit-onglet'); } catch (e) { /* stockage indisponible */ } }
     if (dernier && RUBRIQUES[dernier]) onglet(dernier);
   }
   demarrer().catch(function (e) { if (!/non connecté|non configuré|profil inactif|réservé/.test(e.message)) console.error(e); });
