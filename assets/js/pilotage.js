@@ -106,10 +106,10 @@
       tuile('RDV faits', n0(cur.rdv), tendance(cur.rdv, prev.rdv) + ' vs sem. préc. · moy. ' + n0(moy('rdv'))) +
       tuile('Signatures du mois', n0(sigMois.length), tendance(sigMois.length, sigMoisPrec.length) + ' vs ' + esc(P.moisLabel(moisPrec + '-01')) + (sigSem.length ? ' · ' + sigSem.length + ' datée(s) cette semaine' : '')) +
       tuile('CA signé du mois', eur(somme(sigMois, 'ca')), 'sur la durée des contrats') +
-      tuile('Marge signée du mois', eur(somme(sigMois, 'marge')), sansMarge ? sansMarge + ' affaire(s) en interne à compléter' : 'sous-traitance') +
+      tuile('New business signé du mois', eur(somme(sigMois, 'marge')), sansMarge ? sansMarge + ' affaire(s) en interne à compléter' : 'sous-traitance') +
       tuile('Centre de services Mecalux', cdc ? eur(cdc.valeur) : '—', cdc ? 'CA produit du mois · marge ' + eur(cdcMarge) + ' (' + P.pct(cdcMarge, cdc.valeur) + ' %)' : 'CRA du mois pas encore chargés') +
       tuile('Marge du mois, tout compris', eur(somme(sigMois, 'marge') + (cdcMarge || 0)), 'signatures + centre de services Mecalux') +
-      tuile('Marge signée ' + jeudi(s).getFullYear(), eur(margeAnnee), (objEquipe ? 'objectif new business ' + eur(objEquipe) + ' · ' + P.pct(margeAnnee, objEquipe) + ' % · ' : 'objectifs à saisir dans « Commerce › Objectifs et primes » · ') + debutDetail(sigs));
+      tuile('New business signé ' + jeudi(s).getFullYear(), eur(margeAnnee), (objEquipe ? 'objectif new business ' + eur(objEquipe) + ' · ' + P.pct(margeAnnee, objEquipe) + ' % · ' : 'objectifs à saisir dans « Commerce › Objectifs et primes » · ') + debutDetail(sigs));
 
     grapheActivite(semaines, parSemaine);
     grapheSignatures(sigs, jeudi(s).getFullYear());
