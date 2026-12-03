@@ -109,7 +109,7 @@
       tuile('Marge signée du mois', eur(somme(sigMois, 'marge')), sansMarge ? sansMarge + ' affaire(s) en interne à compléter' : 'sous-traitance') +
       tuile('Centre de services Mecalux', cdc ? eur(cdc.valeur) : '—', cdc ? 'CA produit du mois · marge ' + eur(cdcMarge) + ' (' + P.pct(cdcMarge, cdc.valeur) + ' %)' : 'CRA du mois pas encore chargés') +
       tuile('Marge du mois, tout compris', eur(somme(sigMois, 'marge') + (cdcMarge || 0)), 'signatures + centre de services Mecalux') +
-      tuile('Marge signée ' + jeudi(s).getFullYear(), eur(margeAnnee), (objEquipe ? 'objectif new business et directeurs ' + eur(objEquipe) + ' · ' + P.pct(margeAnnee, objEquipe) + ' % · ' : 'objectifs à saisir dans « Objectifs commerciaux » · ') + debutDetail(sigs));
+      tuile('Marge signée ' + jeudi(s).getFullYear(), eur(margeAnnee), (objEquipe ? 'objectif new business ' + eur(objEquipe) + ' · ' + P.pct(margeAnnee, objEquipe) + ' % · ' : 'objectifs à saisir dans « Commerce › Objectifs et primes » · ') + debutDetail(sigs));
 
     grapheActivite(semaines, parSemaine);
     grapheSignatures(sigs, jeudi(s).getFullYear());
@@ -182,8 +182,8 @@
       var ma = x.l.reduce(function (a, z) { return a + (Number(z.marge) || 0); }, 0);
       var connueM = lm.some(function (z) { return z.marge != null; }), connueA = x.l.some(function (z) { return z.marge != null; });
       var dir = x.c.profil === 'directeur_agence', obj = objNB(x.c, x.o);
-      var emb = !dir && x.o && x.o.marge_embarque != null ? Number(x.o.marge_embarque) : null;
-      var libObj = obj == null && emb == null ? '—' : dir ? eur(obj) + '<span class="note">global</span>'
+      var emb = x.o && x.o.marge_embarque != null ? Number(x.o.marge_embarque) : null;
+      var libObj = obj == null && emb == null ? '—'
         : (obj != null ? eur(obj) + '<span class="note">new business</span>' : '') + (emb != null ? '<span class="note">embarqué ' + eur(emb) + '</span>' : '');
       if (x.a) { tot.appels += x.a.appels || 0; tot.pris += x.a.rdv_pris || 0; tot.rdv += x.a.rdv || 0; }
       tot.sm += lm.length; tot.mm += mm; tot.ma += ma; tot.obj += obj || 0;
@@ -199,17 +199,17 @@
         '<td>' + (x.a ? n0(x.a.rdv || 0) + cible(0, 'rdv_hebdo') : '—') + '</td>' +
         '<td>' + n0(lm.length) + '</td><td>' + (connueM ? eur(mm) : lm.length ? '<span class="alerte">à compléter</span>' : '—') + '</td><td>' + (connueA ? eur(ma) : '—') + '</td>' +
         '<td>' + libObj + '</td>' +
-        '<td>' + (att != null ? '<span class="' + (att / 100 >= part ? 'ok' : 'alerte') + '">' + att + ' %</span>' + P.barre(ma, obj, part).replace('class="barre"', 'class="barre petite"') + (dir ? '<span class="note">hors embarqué</span>' : '') : '—') + '</td></tr>';
+        '<td>' + (att != null ? '<span class="' + (att / 100 >= part ? 'ok' : 'alerte') + '">' + att + ' %</span>' + P.barre(ma, obj, part).replace('class="barre"', 'class="barre petite"') + '<span class="note">new business</span>' : '—') + '</td></tr>';
     }).join('');
     html += '<tr class="total"><td>Équipe</td><td></td><td>' + n0(tot.appels) + '</td><td>' + n0(tot.pris) + '</td><td>' + n0(tot.rdv) + '</td><td>' + n0(tot.sm) + '</td><td>' + eur(tot.mm) + '</td><td>' + eur(tot.ma) + '</td><td>' + (tot.obj ? eur(tot.obj) : '—') + '</td><td>' + (tot.obj ? P.pct(tot.ma, tot.obj) + ' %' : '—') + '</td></tr>';
-    $('lignes').innerHTML = lignes.length ? html : '<tr><td colspan="10" class="muted">Aucun commercial suivi : ajoutez-les dans « Objectifs commerciaux ».</td></tr>';
+    $('lignes').innerHTML = lignes.length ? html : '<tr><td colspan="10" class="muted">Aucun commercial suivi : ajoutez-les dans « Commerce › Objectifs et primes ».</td></tr>';
     $('legende-tableau').textContent = 'Activité : ' + P.semaineLabel(etat.semaine).toLowerCase() + ' · signatures : ' + P.moisLabel(mois + '-01').toLowerCase() + ' · marge année : depuis le 1er janvier ' + annee;
   }
 
   // Objectif de marge comparable aux signatures : global pour un directeur d'agence, new business pour un commercial.
   function objNB(c, o) {
     if (!o) return null;
-    var v = c.profil === 'directeur_agence' ? o.marge_annuelle : o.marge_new_business;
+    var v = o.marge_new_business;
     return v != null && v !== '' ? Number(v) : null;
   }
 

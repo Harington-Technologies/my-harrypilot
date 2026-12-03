@@ -74,7 +74,8 @@
       { nom: 'Ma semaine', href: 'commerce/index.html' },
       { nom: 'Mon report hebdo', href: 'commerce/report.html' },
       { nom: 'Mon mois', href: 'commerce/mensuel.html' },
-      { nom: "Reporting de l'équipe", href: 'commerce/equipe.html', manager: true }
+      { nom: "Reporting de l'équipe", href: 'commerce/equipe.html', manager: true },
+      { nom: 'Objectifs et primes', href: 'commerce/objectifs.html', admin: true }
     ] },
     { nom: 'Marketing' }, { nom: 'Finance' }, { nom: 'RH' }, { nom: 'ADV' },
     { nom: 'Compta & Achats' }, { nom: 'Direction technique' }
@@ -86,13 +87,13 @@
     var cur = function (h) { return h === page ? ' aria-current="page"' : ''; };
     var html = '<div class="marque"><img src="' + racine + 'logo-harington.png" alt="Harington"><span>Portail du siège</span></div><ul>' +
       (profil && profil.role === 'admin' ? '<li><a href="' + racine + 'pilotage/index.html">Cockpit PDG</a><ul>' +
-        '<li><a href="' + racine + 'pilotage/index.html"' + cur('pilotage/index.html') + '>Tableau de bord</a></li>' +
-        '<li><a href="' + racine + 'pilotage/objectifs.html"' + cur('pilotage/objectifs.html') + '>Objectifs commerciaux</a></li></ul></li>' : '');
+        '<li><a href="' + racine + 'pilotage/index.html"' + cur('pilotage/index.html') + '>Tableau de bord</a></li></ul></li>' : '');
     ESPACES.forEach(function (e) {
       if (!e.href) { html += '<li><span class="inactif">' + esc(e.nom) + ' <small>bientôt</small></span></li>'; return; }
       html += '<li><a href="' + racine + e.href + '">' + esc(e.nom) + '</a><ul>';
       e.sous.forEach(function (s) {
         if (s.manager && !manager) return;
+        if (s.admin && !(profil && profil.role === 'admin')) return;
         html += '<li><a href="' + racine + s.href + '"' + cur(s.href) + '>' + esc(s.nom) + '</a></li>';
       });
       html += '</ul></li>';

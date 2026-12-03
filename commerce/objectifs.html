@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Objectifs et primes — Commerce — Portail du siège</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/portail.css?v=8">
+<link rel="stylesheet" href="../assets/css/pilotage.css?v=8">
+</head>
+<body data-racine="../">
+<div class="app">
+  <nav class="nav" id="nav" aria-label="Espaces"></nav>
+  <main>
+    <div class="entete">
+      <div><span class="muted small">Commerce · Direction</span><h1>Objectifs et primes</h1></div>
+      <div class="actions">
+        <label>Année<select id="annee"></select></label>
+      </div>
+    </div>
+
+    <!-- ============ Suivi budget d'un commercial ============ -->
+    <div class="carte">
+      <div class="ligne-titre">
+        <h2>Suivi budget</h2>
+        <div class="actions">
+          <label class="en-ligne">Commercial<select id="sb-com"></select></label>
+          <label class="en-ligne">Arrêté au<select id="sb-date"></select></label>
+        </div>
+      </div>
+      <div id="sb"></div>
+    </div>
+
+    <details class="carte" id="bloc-saisie">
+      <summary><h2 style="display: inline">Saisir un arrêté <span class="muted small" id="saisie-qui"></span></h2></summary>
+      <form id="form-arrete" novalidate>
+        <div class="champs">
+          <label>Arrêté au<input type="date" name="date_arrete" required></label>
+          <label>Périmètre<input name="perimetre" value="hors forfaits" maxlength="60"></label>
+        </div>
+        <div class="tableau"><table>
+          <thead><tr><th></th><th>Réalisé (€)</th><th>Projection 12 mois (€)</th><th>CA prod (€)</th><th>% marge</th></tr></thead>
+          <tbody>
+            <tr><td>Embarqué</td><td><input type="number" min="0" name="realise_embarque"></td><td><input type="number" min="0" name="proj_embarque"></td><td><input type="number" min="0" name="ca_prod_embarque"></td><td><input type="number" min="0" max="100" step="0.01" name="taux_marge_embarque"></td></tr>
+            <tr><td>New business</td><td><input type="number" min="0" name="realise_newbiz"></td><td><input type="number" min="0" name="proj_newbiz"></td><td><input type="number" min="0" name="ca_prod_newbiz"></td><td><input type="number" min="0" max="100" step="0.01" name="taux_marge_newbiz"></td></tr>
+          </tbody>
+        </table></div>
+        <div class="champs" style="margin-top: 12px">
+          <label>Montant avancé à date (€)<input type="number" min="0" name="montant_avance"></label>
+          <label>Montant versé sur l'année, estimé (€)<input type="number" min="0" name="montant_verse_estime"></label>
+        </div>
+        <div class="actions" style="justify-content: flex-end; margin-top: 16px">
+          <p class="status" role="status" id="st-arrete" style="margin-right: auto"></p>
+          <button class="bouton" type="submit">Enregistrer l'arrêté</button>
+        </div>
+      </form>
+    </details>
+
+    <!-- ============ Équipe et objectifs ============ -->
+    <div class="carte">
+      <div class="ligne-titre"><h2>Objectifs <span id="t-annee"></span></h2><span class="muted small" id="totaux"></span></div>
+      <p class="slab small muted" style="margin: 0">Objectifs de marge embarqué et new business. Sans répartition, saisissez directement le total. Rémunération « prime » : prime annuelle au prorata du réalisé sur l'objectif total (ou du temps écoulé et du réalisé), avec un seuil d'atteinte. « Commission » : un pourcentage du réalisé embarqué et new business.</p>
+      <form id="form-obj" novalidate>
+        <div class="tableau"><table>
+          <thead><tr><th>Commercial</th><th>Profil</th><th>Embarqué (€)</th><th>New business (€)</th><th>Total (€)</th><th>Rémunération</th><th>Prime annuelle (€)</th><th>Calcul prime</th><th>Seuil (%)</th><th>Com. emb. (%)</th><th>Com. NB (%)</th><th>Avance / mois (€)</th><th>RDV / sem.</th><th>Appels / sem.</th><th><span class="cache">Actions</span></th></tr></thead>
+          <tbody id="equipe"><tr><td colspan="15" class="muted">Chargement…</td></tr></tbody>
+        </table></div>
+        <div class="actions" style="justify-content: flex-end; margin-top: 16px">
+          <p class="status" role="status" id="st-obj" style="margin-right: auto"></p>
+          <button class="bouton" type="submit">Enregistrer les objectifs</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="carte">
+      <h2>Ajouter un commercial</h2>
+      <form id="form-ajout" class="champs" novalidate>
+        <label>Commercial<select name="choix" id="choix"></select></label>
+        <label id="champ-nom" class="cache">Nom
+          <input name="nom" list="noms-vsa" maxlength="80" autocomplete="off" placeholder="Prénom Nom, comme dans VSA">
+          <datalist id="noms-vsa"></datalist>
+        </label>
+        <label>Profil
+          <select name="profil"><option value="commercial">Commercial</option><option value="directeur_agence">Directeur d'agence</option></select>
+        </label>
+        <div class="actions" style="align-items: flex-end"><button class="bouton" type="submit">Ajouter</button></div>
+      </form>
+      <p class="status" role="status" id="st-ajout"></p>
+      <p class="source">Un commercial avec un compte HubSpot remonte aussi ses appels et RDV dans le cockpit. Un commercial ajouté par son nom n'a que ses signatures VSA : écrivez son nom comme dans VSA.</p>
+    </div>
+
+    <details class="carte">
+      <summary><h2 style="display: inline">Commerciaux retirés <span id="nb-retires" class="muted"></span></h2></summary>
+      <div class="tableau"><table>
+        <thead><tr><th>Commercial</th><th>Origine</th><th><span class="cache">Actions</span></th></tr></thead>
+        <tbody id="retires"></tbody>
+      </table></div>
+      <p class="source">Un commercial retiré n'apparaît plus dans le cockpit. Son historique est conservé et il peut être réintégré.</p>
+    </details>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../assets/js/config.js?v=8"></script>
+<script src="../assets/js/portail.js?v=8"></script>
+<script src="../assets/js/objectifs.js?v=8"></script>
+</body>
+</html>

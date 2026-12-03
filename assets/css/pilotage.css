@@ -36,3 +36,4 @@ input:disabled, select:disabled { background: var(--fond); border-style: dashed;
 #equipe input[type="number"] { max-width: 108px; min-width: 80px; }
 #equipe select { max-width: 170px; }
 #equipe td { padding: 8px 6px; }
+#equipe input.petit { max-width: 72px; min-width: 60px; }
