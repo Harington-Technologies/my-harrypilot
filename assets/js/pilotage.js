@@ -95,7 +95,7 @@
     var sansMarge = sigMois.filter(function (x) { return x.marge == null; }).length;
     var moisPrec = P.iso(new Date(jeudi(s).getFullYear(), jeudi(s).getMonth() - 1, 15)).slice(0, 7);
     var sigMoisPrec = sigs.filter(function (x) { return x.mois === moisPrec; });
-    var objEquipe = suivis.reduce(function (a, c) { var o = etat.objectifs[c.hubspot_owner_id]; return a + (o && o.marge_annuelle ? Number(o.marge_annuelle) : 0); }, 0);
+    var objEquipe = suivis.reduce(function (a, c) { return a + (objNB(c, etat.objectifs[c.hubspot_owner_id]) || 0); }, 0);
     var margeAnnee = somme(sigs, 'marge');
 
     var cdc = etat.cdc.find(function (x) { return x.periode.slice(0, 7) === mois; });
@@ -109,7 +109,7 @@
       tuile('Marge signée du mois', eur(somme(sigMois, 'marge')), sansMarge ? sansMarge + ' affaire(s) en interne à compléter' : 'sous-traitance') +
       tuile('Centre de services Mecalux', cdc ? eur(cdc.valeur) : '—', cdc ? 'CA produit du mois · marge ' + eur(cdcMarge) + ' (' + P.pct(cdcMarge, cdc.valeur) + ' %)' : 'CRA du mois pas encore chargés') +
       tuile('Marge du mois, tout compris', eur(somme(sigMois, 'marge') + (cdcMarge || 0)), 'signatures + centre de services Mecalux') +
-      tuile('Marge signée ' + jeudi(s).getFullYear(), eur(margeAnnee), (objEquipe ? 'objectif ' + eur(objEquipe) + ' · ' + P.pct(margeAnnee, objEquipe) + ' % · ' : 'objectifs à saisir dans les réglages · ') + debutDetail(sigs));
+      tuile('Marge signée ' + jeudi(s).getFullYear(), eur(margeAnnee), (objEquipe ? 'objectif new business et directeurs ' + eur(objEquipe) + ' · ' + P.pct(margeAnnee, objEquipe) + ' % · ' : 'objectifs à saisir dans les réglages · ') + debutDetail(sigs));
 
     grapheActivite(semaines, parSemaine);
     grapheSignatures(sigs, jeudi(s).getFullYear());
@@ -169,12 +169,12 @@
     var parNom = {};
     sigs.forEach(function (x) { var k = cleNom(x.commercial); (parNom[k] = parNom[k] || []).push(x); });
     var lignes = suivis.map(function (c) {
-      var a = activite.find(function (x) { return String(x.hubspot_owner_id) === String(c.hubspot_owner_id) && x.semaine === s; }) || {};
+      var a = c.source === 'vsa' ? null : (activite.find(function (x) { return String(x.hubspot_owner_id) === String(c.hubspot_owner_id) && x.semaine === s; }) || {});
       var l = parNom[cleNom(c.nom)] || []; delete parNom[cleNom(c.nom)];
       return { c: c, a: a, l: l, o: etat.objectifs[c.hubspot_owner_id] };
     });
     // Commerciaux qui signent dans VSA sans être suivis dans HubSpot
-    Object.keys(parNom).forEach(function (k) { lignes.push({ c: { nom: parNom[k][0].commercial, hubspot_owner_id: null }, a: null, l: parNom[k], o: null }); });
+    Object.keys(parNom).forEach(function (k) { lignes.push({ c: { nom: parNom[k][0].commercial, hubspot_owner_id: null, hors: true }, a: null, l: parNom[k], o: null }); });
 
     var tot = { appels: 0, pris: 0, rdv: 0, sm: 0, mm: 0, ma: 0, obj: 0 };
     var html = lignes.map(function (x) {
@@ -182,7 +182,10 @@
       var mm = lm.reduce(function (a, z) { return a + (Number(z.marge) || 0); }, 0);
       var ma = x.l.reduce(function (a, z) { return a + (Number(z.marge) || 0); }, 0);
       var connueM = lm.some(function (z) { return z.marge != null; }), connueA = x.l.some(function (z) { return z.marge != null; });
-      var obj = x.o && x.o.marge_annuelle ? Number(x.o.marge_annuelle) : null;
+      var dir = x.c.profil === 'directeur_agence', obj = objNB(x.c, x.o);
+      var emb = !dir && x.o && x.o.marge_embarque != null ? Number(x.o.marge_embarque) : null;
+      var libObj = obj == null && emb == null ? '—' : dir ? eur(obj) + '<span class="note">global</span>'
+        : (obj != null ? eur(obj) + '<span class="note">new business</span>' : '') + (emb != null ? '<span class="note">embarqué ' + eur(emb) + '</span>' : '');
       if (x.a) { tot.appels += x.a.appels || 0; tot.pris += x.a.rdv_pris || 0; tot.rdv += x.a.rdv || 0; }
       tot.sm += lm.length; tot.mm += mm; tot.ma += ma; tot.obj += obj || 0;
       var id = x.c.hubspot_owner_id, m = id ? meteoCom[String(id)] : null;
@@ -190,17 +193,25 @@
         Object.keys(METEOS).map(function (k) { return '<option value="' + k + '"' + (m === k ? ' selected' : '') + '>' + METEOS[k] + '</option>'; }).join('') + '</select>' : '';
       var cible = function (v, k) { return x.o && x.o[k] ? '<span class="note">obj. ' + x.o[k] + '</span>' : ''; };
       var att = obj ? P.pct(ma, obj) : null;
-      return '<tr><td class="nom-com">' + esc(x.c.nom) + (id ? '' : '<span class="note">non suivi dans HubSpot</span>') + '</td><td>' + selMeteo + '</td>' +
+      var sousNom = x.c.hors ? 'non suivi dans le cockpit' : dir ? "directeur d'agence" : x.c.source === 'vsa' ? 'sans compte HubSpot' : '';
+      return '<tr><td class="nom-com">' + esc(x.c.nom) + (sousNom ? '<span class="note">' + sousNom + '</span>' : '') + '</td><td>' + selMeteo + '</td>' +
         '<td>' + (x.a ? n0(x.a.appels || 0) + cible(0, 'appels_hebdo') : '—') + '</td>' +
         '<td>' + (x.a ? n0(x.a.rdv_pris || 0) : '—') + '</td>' +
         '<td>' + (x.a ? n0(x.a.rdv || 0) + cible(0, 'rdv_hebdo') : '—') + '</td>' +
         '<td>' + n0(lm.length) + '</td><td>' + (connueM ? eur(mm) : lm.length ? '<span class="alerte">à compléter</span>' : '—') + '</td><td>' + (connueA ? eur(ma) : '—') + '</td>' +
-        '<td>' + (obj ? eur(obj) : '—') + '</td>' +
-        '<td>' + (att != null ? '<span class="' + (att / 100 >= part ? 'ok' : 'alerte') + '">' + att + ' %</span>' + P.barre(ma, obj, part).replace('class="barre"', 'class="barre petite"') : '—') + '</td></tr>';
+        '<td>' + libObj + '</td>' +
+        '<td>' + (att != null ? '<span class="' + (att / 100 >= part ? 'ok' : 'alerte') + '">' + att + ' %</span>' + P.barre(ma, obj, part).replace('class="barre"', 'class="barre petite"') + (dir ? '<span class="note">hors embarqué</span>' : '') : '—') + '</td></tr>';
     }).join('');
     html += '<tr class="total"><td>Équipe</td><td></td><td>' + n0(tot.appels) + '</td><td>' + n0(tot.pris) + '</td><td>' + n0(tot.rdv) + '</td><td>' + n0(tot.sm) + '</td><td>' + eur(tot.mm) + '</td><td>' + eur(tot.ma) + '</td><td>' + (tot.obj ? eur(tot.obj) : '—') + '</td><td>' + (tot.obj ? P.pct(tot.ma, tot.obj) + ' %' : '—') + '</td></tr>';
     $('lignes').innerHTML = lignes.length ? html : '<tr><td colspan="10" class="muted">Aucun commercial suivi : cochez-les dans les réglages en bas de page.</td></tr>';
     $('legende-tableau').textContent = 'Activité : ' + P.semaineLabel(etat.semaine).toLowerCase() + ' · signatures : ' + P.moisLabel(mois + '-01').toLowerCase() + ' · marge année : depuis le 1er janvier ' + annee;
+  }
+
+  // Objectif de marge comparable aux signatures : global pour un directeur d'agence, new business pour un commercial.
+  function objNB(c, o) {
+    if (!o) return null;
+    var v = c.profil === 'directeur_agence' ? o.marge_annuelle : o.marge_new_business;
+    return v != null && v !== '' ? Number(v) : null;
   }
 
   function tableSignatures() {
@@ -237,11 +248,16 @@
   }
 
   function reglages() {
-    $('reglages').innerHTML = etat.commerciaux.map(function (c) {
-      var o = etat.objectifs[c.hubspot_owner_id] || {}, id = c.hubspot_owner_id;
-      return '<tr data-id="' + id + '"><td>' + esc(c.nom) + (c.actif_hubspot ? '' : '<span class="note">désactivé dans HubSpot</span>') + '</td>' +
+    var champ = function (o, nom, lib, c, off) {
+      return '<td><input type="number" min="0" step="1000" name="' + nom + '" value="' + (o[nom] != null ? o[nom] : '') + '" aria-label="' + lib + ' de ' + esc(c.nom) + '"' + (off ? ' disabled' : '') + '></td>';
+    };
+    var tri = etat.commerciaux.slice().sort(function (a, b) { return (b.suivi - a.suivi) || a.nom.localeCompare(b.nom); });
+    $('reglages').innerHTML = tri.map(function (c) {
+      var o = etat.objectifs[c.hubspot_owner_id] || {}, id = c.hubspot_owner_id, dir = c.profil === 'directeur_agence';
+      return '<tr data-id="' + id + '"><td>' + esc(c.nom) + (c.source === 'vsa' ? '<span class="note">VSA, sans compte HubSpot</span>' : c.actif_hubspot ? '' : '<span class="note">désactivé dans HubSpot</span>') + '</td>' +
         '<td><input type="checkbox" name="suivi" aria-label="Suivre ' + esc(c.nom) + '"' + (c.suivi ? ' checked' : '') + ' style="min-height: 0; width: 20px; height: 20px"></td>' +
-        '<td><input type="number" min="0" step="1000" name="marge_annuelle" value="' + (o.marge_annuelle != null ? o.marge_annuelle : '') + '" aria-label="Objectif de marge de ' + esc(c.nom) + '"></td>' +
+        '<td><select name="profil" aria-label="Profil de ' + esc(c.nom) + '"><option value="commercial"' + (dir ? '' : ' selected') + '>Commercial</option><option value="directeur_agence"' + (dir ? ' selected' : '') + ">Directeur d'agence</option></select></td>" +
+        champ(o, 'marge_annuelle', 'Objectif global', c, !dir) + champ(o, 'marge_embarque', 'Objectif embarqué', c, dir) + champ(o, 'marge_new_business', 'Objectif new business', c, dir) +
         '<td><input type="number" min="0" name="rdv_hebdo" value="' + (o.rdv_hebdo != null ? o.rdv_hebdo : '') + '" aria-label="RDV par semaine pour ' + esc(c.nom) + '"></td>' +
         '<td><input type="number" min="0" name="appels_hebdo" value="' + (o.appels_hebdo != null ? o.appels_hebdo : '') + '" aria-label="Appels par semaine pour ' + esc(c.nom) + '"></td></tr>';
     }).join('');
@@ -253,16 +269,19 @@
     var num = function (v) { return v === '' ? null : Math.max(0, Math.round(Number(v))); };
     document.querySelectorAll('#reglages tr').forEach(function (tr) {
       var id = Number(tr.dataset.id), q = function (n) { return tr.querySelector('[name="' + n + '"]'); };
-      suivis.push({ id: id, suivi: q('suivi').checked });
-      var o = { hubspot_owner_id: id, annee: annee, marge_annuelle: num(q('marge_annuelle').value), rdv_hebdo: num(q('rdv_hebdo').value), appels_hebdo: num(q('appels_hebdo').value), maj_le: new Date().toISOString() };
-      if (o.marge_annuelle != null || o.rdv_hebdo != null || o.appels_hebdo != null || etat.objectifs[id]) objs.push(o);
+      var dir = q('profil').value === 'directeur_agence';
+      suivis.push({ id: id, suivi: q('suivi').checked, profil: q('profil').value });
+      var o = { hubspot_owner_id: id, annee: annee, marge_annuelle: dir ? num(q('marge_annuelle').value) : null,
+        marge_embarque: dir ? null : num(q('marge_embarque').value), marge_new_business: dir ? null : num(q('marge_new_business').value),
+        rdv_hebdo: num(q('rdv_hebdo').value), appels_hebdo: num(q('appels_hebdo').value), maj_le: new Date().toISOString() };
+      if (o.marge_annuelle != null || o.marge_embarque != null || o.marge_new_business != null || o.rdv_hebdo != null || o.appels_hebdo != null || etat.objectifs[id]) objs.push(o);
     });
     P.setStatus(st, 'Enregistrement…');
     try {
       for (var i = 0; i < suivis.length; i++) {
         var c = etat.commerciaux.find(function (x) { return x.hubspot_owner_id === suivis[i].id; });
-        if (c && c.suivi !== suivis[i].suivi) {
-          var r1 = await db.from('commerciaux').update({ suivi: suivis[i].suivi, maj_le: new Date().toISOString() }).eq('hubspot_owner_id', suivis[i].id);
+        if (c && (c.suivi !== suivis[i].suivi || c.profil !== suivis[i].profil)) {
+          var r1 = await db.from('commerciaux').update({ suivi: suivis[i].suivi, profil: suivis[i].profil, maj_le: new Date().toISOString() }).eq('hubspot_owner_id', suivis[i].id);
           if (r1.error) throw r1.error;
         }
       }
@@ -395,6 +414,14 @@
     $('sig-tout').addEventListener('change', tableSignatures);
     $('form-meteo').addEventListener('submit', enregistrerMeteo);
     $('form-obj').addEventListener('submit', enregistrerReglages);
+    // Le profil choisi active les bons champs d'objectif.
+    $('reglages').addEventListener('change', function (e) {
+      if (!e.target.matches('select[name="profil"]')) return;
+      var tr = e.target.closest('tr'), dir = e.target.value === 'directeur_agence';
+      tr.querySelector('[name="marge_annuelle"]').disabled = !dir;
+      tr.querySelector('[name="marge_embarque"]').disabled = dir;
+      tr.querySelector('[name="marge_new_business"]').disabled = dir;
+    });
     $('maj-hubspot').addEventListener('click', majHubspot);
     $('lignes').addEventListener('change', function (e) { if (e.target.matches('select.meteo-ligne')) meteoLigne(e.target); });
     document.querySelectorAll('.onglets button').forEach(function (b) { b.addEventListener('click', function () { onglet(b.dataset.onglet); }); });

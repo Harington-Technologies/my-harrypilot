@@ -32,3 +32,4 @@ td .note { display: block; font-size: 12px; color: var(--texte-2); }
 details.carte summary { cursor: pointer; list-style: revert; }
 .vide { font-family: "Roboto Slab", serif; color: var(--texte-2); font-size: 14px; line-height: 1.5; }
 .source { font-size: 12px; color: var(--texte-2); }
+input:disabled, select:disabled { background: var(--fond); border-style: dashed; color: #9FAEC8; }
