@@ -152,7 +152,14 @@
     } else { // une ligne par affaire
       var vu = {}; out = out.filter(function (x) { if (vu[x.code]) return false; vu[x.code] = 1; return true; });
     }
-    return { lignes: out, annees: type.parAnnee ? uniques(out.map(function (x) { return x.annee; })) : [], avert: rejet ? rejet + ' ligne(s) ignorée(s) : valeur manquante ou illisible' : '' };
+    var avert = rejet ? rejet + ' ligne(s) ignorée(s) : valeur manquante ou illisible' : '';
+    if (type.cle === 'cra' && out.length) { // contrôle : la colonne « affaire » doit contenir des numéros d'affaire VSA
+      var ok = out.filter(function (x) { return /PRJ/i.test(x.affaire); }).length / out.length;
+      if (ok < 0.5) throw new Error("La colonne choisie pour l'affaire ne contient pas de numéros d'affaire VSA (PRJHT…) : " + esc(out.slice(0, 3).map(function (x) { return x.affaire; }).join(', ')) + '… Choisissez la bonne colonne, ou utilisez un export détaillé par collaborateur et par affaire.');
+      var col = uniques(out.map(function (x) { return x.collaborateur; })).length;
+      if (col < 20) avert += (avert ? ' · ' : '') + 'seulement ' + col + ' collaborateurs : vérifiez la colonne « Collaborateur »';
+    }
+    return { lignes: out, annees: type.parAnnee ? uniques(out.map(function (x) { return x.annee; })) : [], avert: avert };
   }
   function uniques(l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(); }
 
