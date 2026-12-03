@@ -47,8 +47,10 @@
       db.from('objectifs_commerciaux').select('*').eq('annee', annee),
       db.from('signatures').select('*').gte('mois', annee + '-01').lte('mois', annee + '-12'),
       db.from('meteo_hebdo').select('*').eq('semaine', P.iso(s)),
-      db.from('synchros').select('*')
+      db.from('synchros').select('*'),
+      db.from('indicateurs').select('*').eq('domaine', 'commerce').eq('cle', 'cdc_mecalux').gte('periode', annee + '-01-01').lte('periode', annee + '-12-31')
     ]);
+    etat.cdc = r[6].data || [];
     var err = r.map(function (x) { return x.error; }).filter(Boolean);
     etat.commerciaux = r[0].data || [];
     etat.objectifs = {}; (r[2].data || []).forEach(function (o) { etat.objectifs[o.hubspot_owner_id] = o; });
@@ -96,6 +98,8 @@
     var objEquipe = suivis.reduce(function (a, c) { var o = etat.objectifs[c.hubspot_owner_id]; return a + (o && o.marge_annuelle ? Number(o.marge_annuelle) : 0); }, 0);
     var margeAnnee = somme(sigs, 'marge');
 
+    var cdc = etat.cdc.find(function (x) { return x.periode.slice(0, 7) === mois; });
+    var cdcMarge = cdc && cdc.detail ? Number(cdc.detail.marge) || 0 : null;
     $('tuiles-semaine').innerHTML =
       tuile('Appels de prospection', n0(cur.appels), tendance(cur.appels, prev.appels) + ' vs sem. préc. · moy. 4 sem. ' + n0(moy('appels'))) +
       tuile('RDV pris', n0(cur.rdv_pris), tendance(cur.rdv_pris, prev.rdv_pris) + ' vs sem. préc. · moy. ' + n0(moy('rdv_pris'))) +
@@ -103,12 +107,15 @@
       tuile('Signatures du mois', n0(sigMois.length), tendance(sigMois.length, sigMoisPrec.length) + ' vs ' + esc(P.moisLabel(moisPrec + '-01')) + (sigSem.length ? ' · ' + sigSem.length + ' datée(s) cette semaine' : '')) +
       tuile('CA signé du mois', eur(somme(sigMois, 'ca')), 'sur la durée des contrats') +
       tuile('Marge signée du mois', eur(somme(sigMois, 'marge')), sansMarge ? sansMarge + ' affaire(s) en interne à compléter' : 'sous-traitance') +
+      tuile('Centre de services Mecalux', cdc ? eur(cdc.valeur) : '—', cdc ? 'CA produit du mois · marge ' + eur(cdcMarge) + ' (' + P.pct(cdcMarge, cdc.valeur) + ' %)' : 'CRA du mois pas encore chargés') +
+      tuile('Marge du mois, tout compris', eur(somme(sigMois, 'marge') + (cdcMarge || 0)), 'signatures + centre de services Mecalux') +
       tuile('Marge signée ' + jeudi(s).getFullYear(), eur(margeAnnee), (objEquipe ? 'objectif ' + eur(objEquipe) + ' · ' + P.pct(margeAnnee, objEquipe) + ' % · ' : 'objectifs à saisir dans les réglages · ') + debutDetail(sigs));
 
     grapheActivite(semaines, parSemaine);
     grapheSignatures(sigs, jeudi(s).getFullYear());
     tableau(suivis, activite, sigs, mois, meteoCom);
     tableSignatures();
+    carteCdc(mois);
     reglages();
     if (err.length) P.setStatus($('st-lignes'), 'Certaines données ne sont pas encore disponibles : ' + P.errText(err[0]), 'error');
   }
@@ -209,6 +216,24 @@
         '<td>' + (x.debut ? esc(P.parse(x.debut).toLocaleDateString('fr-FR')) : '—') + '</td><td>' + eur(x.tjm_vente) + '</td><td>' + eur(x.tjm_achat) + '</td><td>' + eur(x.marge_jour) + '</td>' +
         '<td>' + n0(x.jours) + '</td><td>' + eur(x.ca) + '</td><td>' + (x.marge != null ? eur(x.marge) : (x.detaille ? '<span class="alerte">à compléter</span>' : '—')) + '</td></tr>';
     }).join('') : '<tr><td colspan="12" class="muted">Aucune signature chargée pour ce mois.</td></tr>';
+  }
+
+  // Centre de services Mecalux : affaires recréées par projet pour la facturation, comptées en production et non en signatures.
+  function carteCdc(mois) {
+    var el = $('cdc'), x = etat.cdc.find(function (z) { return z.periode.slice(0, 7) === mois; });
+    if (!x || !x.detail) { el.innerHTML = '<p class="vide">Pas encore de données pour ' + esc(P.moisLabel(mois + '-01').toLowerCase()) + ' : les CRA du mois sont chargés une fois saisis.</p>'; return; }
+    var d = x.detail, prec = etat.cdc.find(function (z) { return z.periode < x.periode && z.periode.slice(0, 7) === P.iso(new Date(+mois.slice(0, 4), +mois.slice(5, 7) - 2, 15)).slice(0, 7); });
+    var tx = P.pct(d.marge, x.valeur);
+    el.innerHTML = '<div class="grille">' +
+      tuile('CA produit', eur(x.valeur), prec ? tendance(Number(x.valeur), Number(prec.valeur)).replace('</span>', ' €</span>') + ' vs mois préc.' : '') +
+      tuile('Marge', eur(d.marge), tx + ' % du CA' + (prec && prec.detail ? ' · ' + P.pct(prec.detail.marge, prec.valeur) + ' % le mois préc.' : '')) +
+      tuile('Jours facturables', n0(d.jours_factures), 'CRA validés') +
+      tuile('Jours AVV & R&D', n0(d.jours_avv), '<span class="' + (d.jours_avv > (prec && prec.detail ? prec.detail.jours_avv : 1e9) ? 'alerte' : '') + '">non facturés, au coût</span>' + (prec && prec.detail ? ' · ' + n0(prec.detail.jours_avv) + ' le mois préc.' : '')) +
+      '</div><div class="tableau"><table><thead><tr><th>Projet</th><th>Affaire</th><th>Jours</th><th>CA</th><th>Marge</th></tr></thead><tbody>' +
+      d.lignes.map(function (l) {
+        var m = l['Marge (€)'];
+        return '<tr><td>' + esc(l.Projet) + '</td><td>' + esc(l.Affaire) + '</td><td>' + n0(l.Jours) + '</td><td>' + eur(l['CA (€)']) + '</td><td>' + (typeof m === 'number' ? eur(m) : '<span class="note">' + esc(m) + '</span>') + '</td></tr>';
+      }).join('') + '</tbody></table></div><p class="source">' + esc(d.methode || '') + '. Les affaires CDC ne comptent pas comme nouvelles signatures.</p>';
   }
 
   function reglages() {

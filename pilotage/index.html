@@ -7,8 +7,8 @@
 <title>Cockpit — Pilotage — Portail du siège</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/css/portail.css?v=3">
-<link rel="stylesheet" href="../assets/css/pilotage.css?v=3">
+<link rel="stylesheet" href="../assets/css/portail.css?v=4">
+<link rel="stylesheet" href="../assets/css/pilotage.css?v=4">
 </head>
 <body data-racine="../">
 <div class="app">
@@ -88,7 +88,7 @@
         <div class="ligne-titre">
           <h2>Signatures du mois</h2>
           <div class="actions">
-            <label class="en-ligne"><input type="checkbox" id="sig-tout" style="min-height: 0; width: 18px; height: 18px"> Inclure CDC Mecalux et affaires internes <span id="sig-tout-nb" class="muted"></span></label>
+            <label class="en-ligne"><input type="checkbox" id="sig-tout" style="min-height: 0; width: 18px; height: 18px"> Afficher les affaires CDC Mecalux et internes <span id="sig-tout-nb" class="muted"></span></label>
             <label class="en-ligne">Mois<input type="month" id="mois-sig"></label>
           </div>
         </div>
@@ -97,6 +97,11 @@
           <thead><tr><th>Affaire</th><th>Commercial</th><th>Client</th><th>Mission</th><th>Consultant</th><th>Début</th><th>TJM vente</th><th>TJM achat</th><th>Marge / j</th><th>Jours</th><th>CA</th><th>Marge</th></tr></thead>
           <tbody id="sig-lignes"></tbody>
         </table></div>
+      </div>
+
+      <div class="carte">
+        <div class="ligne-titre"><h2>Centre de services Mecalux</h2><span class="muted small">production du mois, par projet</span></div>
+        <div id="cdc"></div>
       </div>
 
       <details class="carte">
@@ -124,8 +129,8 @@
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="../assets/js/config.js?v=3"></script>
-<script src="../assets/js/portail.js?v=3"></script>
-<script src="../assets/js/pilotage.js?v=3"></script>
+<script src="../assets/js/config.js?v=4"></script>
+<script src="../assets/js/portail.js?v=4"></script>
+<script src="../assets/js/pilotage.js?v=4"></script>
 </body>
 </html>
