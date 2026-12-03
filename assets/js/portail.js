@@ -97,6 +97,7 @@
         sous.map(function (x) { return '<li><a href="' + racine + x.href + '"' + cur(x.href) + '>' + esc(x.nom) + '</a></li>'; }).join('') + '</ul></li>';
     };
     if (profil && profil.role === 'admin') html += groupe('cockpit', 'Cockpit PDG', [{ nom: 'Tableau de bord', href: 'pilotage/index.html' }]);
+    if (profil && profil.role === 'admin') html += groupe('imports', 'Imports', [{ nom: 'Imports VSA', href: 'imports/index.html' }]);
     ESPACES.forEach(function (e) {
       if (!e.href) { html += '<li><span class="inactif">' + esc(e.nom) + ' <small>bientôt</small></span></li>'; return; }
       html += groupe(e.nom.toLowerCase(), e.nom, e.sous.filter(function (x) {

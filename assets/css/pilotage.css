@@ -37,3 +37,8 @@ input:disabled, select:disabled { background: var(--fond); border-style: dashed;
 #equipe select { max-width: 170px; }
 #equipe td { padding: 8px 6px; }
 #equipe input.petit { max-width: 72px; min-width: 60px; }
+.depot { max-width: 420px; }
+.depot input[type="file"] { padding: 10px; min-height: 0; border-style: dashed; cursor: pointer; }
+.apercu { display: flex; flex-direction: column; gap: 10px; }
+.apercu:empty { display: none; }
+#cartes { display: flex; flex-direction: column; gap: 24px; }

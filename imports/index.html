@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Imports VSA — Portail du siège</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/portail.css?v=12">
+<link rel="stylesheet" href="../assets/css/pilotage.css?v=12">
+</head>
+<body data-racine="../">
+<div class="app">
+  <nav class="nav" id="nav" aria-label="Espaces"></nav>
+  <main>
+    <div class="entete">
+      <div><span class="muted small">Imports · Direction</span><h1>Imports VSA</h1></div>
+    </div>
+    <p class="slab muted" style="margin: 0; max-width: 820px; line-height: 1.5">Les exports VSA déposés ici servent à reconstituer les chiffres du portail : marge réalisée par affaire, puis par commercial, en embarqué (affaires antérieures à l'année) et en new business (affaires de l'année). Un nouvel import d'une même année remplace le précédent. Les fichiers sont lus dans votre navigateur : seules les colonnes utiles sont enregistrées.</p>
+
+    <div id="cartes"></div>
+
+    <div class="carte">
+      <h2>Derniers imports</h2>
+      <div class="tableau"><table>
+        <thead><tr><th>Date</th><th>Import</th><th>Fichier</th><th>Année</th><th>Lignes</th><th>Statut</th></tr></thead>
+        <tbody id="historique"><tr><td colspan="6" class="muted">Chargement…</td></tr></tbody>
+      </table></div>
+    </div>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="../assets/js/config.js?v=12"></script>
+<script src="../assets/js/portail.js?v=12"></script>
+<script src="../assets/js/imports.js?v=12"></script>
+</body>
+</html>
