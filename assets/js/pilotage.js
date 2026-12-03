@@ -70,7 +70,7 @@
     $('form-meteo').commentaire.value = (mEq && mEq.commentaire) || '';
     var meteoCom = {}; meteos.forEach(function (m) { meteoCom[m.cible] = m.meteo; });
 
-    var suivis = etat.commerciaux.filter(function (c) { return c.suivi; });
+    var suivis = etat.commerciaux.filter(function (c) { return c.suivi && !c.retire; });
     var ids = new Set(suivis.map(function (c) { return String(c.hubspot_owner_id); }));
     var parSemaine = {};
     activite.forEach(function (a) {
@@ -109,14 +109,13 @@
       tuile('Marge signée du mois', eur(somme(sigMois, 'marge')), sansMarge ? sansMarge + ' affaire(s) en interne à compléter' : 'sous-traitance') +
       tuile('Centre de services Mecalux', cdc ? eur(cdc.valeur) : '—', cdc ? 'CA produit du mois · marge ' + eur(cdcMarge) + ' (' + P.pct(cdcMarge, cdc.valeur) + ' %)' : 'CRA du mois pas encore chargés') +
       tuile('Marge du mois, tout compris', eur(somme(sigMois, 'marge') + (cdcMarge || 0)), 'signatures + centre de services Mecalux') +
-      tuile('Marge signée ' + jeudi(s).getFullYear(), eur(margeAnnee), (objEquipe ? 'objectif new business et directeurs ' + eur(objEquipe) + ' · ' + P.pct(margeAnnee, objEquipe) + ' % · ' : 'objectifs à saisir dans les réglages · ') + debutDetail(sigs));
+      tuile('Marge signée ' + jeudi(s).getFullYear(), eur(margeAnnee), (objEquipe ? 'objectif new business et directeurs ' + eur(objEquipe) + ' · ' + P.pct(margeAnnee, objEquipe) + ' % · ' : 'objectifs à saisir dans « Objectifs commerciaux » · ') + debutDetail(sigs));
 
     grapheActivite(semaines, parSemaine);
     grapheSignatures(sigs, jeudi(s).getFullYear());
     tableau(suivis, activite, sigs, mois, meteoCom);
     tableSignatures();
     carteCdc(mois);
-    reglages();
     if (err.length) P.setStatus($('st-lignes'), 'Certaines données ne sont pas encore disponibles : ' + P.errText(err[0]), 'error');
   }
 
@@ -203,7 +202,7 @@
         '<td>' + (att != null ? '<span class="' + (att / 100 >= part ? 'ok' : 'alerte') + '">' + att + ' %</span>' + P.barre(ma, obj, part).replace('class="barre"', 'class="barre petite"') + (dir ? '<span class="note">hors embarqué</span>' : '') : '—') + '</td></tr>';
     }).join('');
     html += '<tr class="total"><td>Équipe</td><td></td><td>' + n0(tot.appels) + '</td><td>' + n0(tot.pris) + '</td><td>' + n0(tot.rdv) + '</td><td>' + n0(tot.sm) + '</td><td>' + eur(tot.mm) + '</td><td>' + eur(tot.ma) + '</td><td>' + (tot.obj ? eur(tot.obj) : '—') + '</td><td>' + (tot.obj ? P.pct(tot.ma, tot.obj) + ' %' : '—') + '</td></tr>';
-    $('lignes').innerHTML = lignes.length ? html : '<tr><td colspan="10" class="muted">Aucun commercial suivi : cochez-les dans les réglages en bas de page.</td></tr>';
+    $('lignes').innerHTML = lignes.length ? html : '<tr><td colspan="10" class="muted">Aucun commercial suivi : ajoutez-les dans « Objectifs commerciaux ».</td></tr>';
     $('legende-tableau').textContent = 'Activité : ' + P.semaineLabel(etat.semaine).toLowerCase() + ' · signatures : ' + P.moisLabel(mois + '-01').toLowerCase() + ' · marge année : depuis le 1er janvier ' + annee;
   }
 
@@ -245,50 +244,6 @@
         var m = l['Marge (€)'];
         return '<tr><td>' + esc(l.Projet) + '</td><td>' + esc(l.Affaire) + '</td><td>' + n0(l.Jours) + '</td><td>' + eur(l['CA (€)']) + '</td><td>' + (typeof m === 'number' ? eur(m) : '<span class="note">' + esc(m) + '</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div><p class="source">' + esc(d.methode || '') + '. Les affaires CDC ne comptent pas comme nouvelles signatures.</p>';
-  }
-
-  function reglages() {
-    var champ = function (o, nom, lib, c, off) {
-      return '<td><input type="number" min="0" step="1000" name="' + nom + '" value="' + (o[nom] != null ? o[nom] : '') + '" aria-label="' + lib + ' de ' + esc(c.nom) + '"' + (off ? ' disabled' : '') + '></td>';
-    };
-    var tri = etat.commerciaux.slice().sort(function (a, b) { return (b.suivi - a.suivi) || a.nom.localeCompare(b.nom); });
-    $('reglages').innerHTML = tri.map(function (c) {
-      var o = etat.objectifs[c.hubspot_owner_id] || {}, id = c.hubspot_owner_id, dir = c.profil === 'directeur_agence';
-      return '<tr data-id="' + id + '"><td>' + esc(c.nom) + (c.source === 'vsa' ? '<span class="note">VSA, sans compte HubSpot</span>' : c.actif_hubspot ? '' : '<span class="note">désactivé dans HubSpot</span>') + '</td>' +
-        '<td><input type="checkbox" name="suivi" aria-label="Suivre ' + esc(c.nom) + '"' + (c.suivi ? ' checked' : '') + ' style="min-height: 0; width: 20px; height: 20px"></td>' +
-        '<td><select name="profil" aria-label="Profil de ' + esc(c.nom) + '"><option value="commercial"' + (dir ? '' : ' selected') + '>Commercial</option><option value="directeur_agence"' + (dir ? ' selected' : '') + ">Directeur d'agence</option></select></td>" +
-        champ(o, 'marge_annuelle', 'Objectif global', c, !dir) + champ(o, 'marge_embarque', 'Objectif embarqué', c, dir) + champ(o, 'marge_new_business', 'Objectif new business', c, dir) +
-        '<td><input type="number" min="0" name="rdv_hebdo" value="' + (o.rdv_hebdo != null ? o.rdv_hebdo : '') + '" aria-label="RDV par semaine pour ' + esc(c.nom) + '"></td>' +
-        '<td><input type="number" min="0" name="appels_hebdo" value="' + (o.appels_hebdo != null ? o.appels_hebdo : '') + '" aria-label="Appels par semaine pour ' + esc(c.nom) + '"></td></tr>';
-    }).join('');
-  }
-
-  async function enregistrerReglages(e) {
-    e.preventDefault();
-    var st = $('st-obj'), annee = jeudi(etat.semaine).getFullYear(), objs = [], suivis = [];
-    var num = function (v) { return v === '' ? null : Math.max(0, Math.round(Number(v))); };
-    document.querySelectorAll('#reglages tr').forEach(function (tr) {
-      var id = Number(tr.dataset.id), q = function (n) { return tr.querySelector('[name="' + n + '"]'); };
-      var dir = q('profil').value === 'directeur_agence';
-      suivis.push({ id: id, suivi: q('suivi').checked, profil: q('profil').value });
-      var o = { hubspot_owner_id: id, annee: annee, marge_annuelle: dir ? num(q('marge_annuelle').value) : null,
-        marge_embarque: dir ? null : num(q('marge_embarque').value), marge_new_business: dir ? null : num(q('marge_new_business').value),
-        rdv_hebdo: num(q('rdv_hebdo').value), appels_hebdo: num(q('appels_hebdo').value), maj_le: new Date().toISOString() };
-      if (o.marge_annuelle != null || o.marge_embarque != null || o.marge_new_business != null || o.rdv_hebdo != null || o.appels_hebdo != null || etat.objectifs[id]) objs.push(o);
-    });
-    P.setStatus(st, 'Enregistrement…');
-    try {
-      for (var i = 0; i < suivis.length; i++) {
-        var c = etat.commerciaux.find(function (x) { return x.hubspot_owner_id === suivis[i].id; });
-        if (c && (c.suivi !== suivis[i].suivi || c.profil !== suivis[i].profil)) {
-          var r1 = await db.from('commerciaux').update({ suivi: suivis[i].suivi, profil: suivis[i].profil, maj_le: new Date().toISOString() }).eq('hubspot_owner_id', suivis[i].id);
-          if (r1.error) throw r1.error;
-        }
-      }
-      if (objs.length) { var r2 = await db.from('objectifs_commerciaux').upsert(objs, { onConflict: 'hubspot_owner_id,annee' }); if (r2.error) throw r2.error; }
-      P.setStatus(st, 'Réglages enregistrés.', 'ok');
-      chargerCommerce();
-    } catch (err) { P.setStatus(st, P.errText(err), 'error'); }
   }
 
   async function enregistrerMeteo(e) {
@@ -413,15 +368,6 @@
     $('mois-sig').addEventListener('change', function () { this.dataset.auto = '0'; tableSignatures(); grapheSignatures(etat.signatures.filter(function (x) { return x.categorie === 'affaire'; }), jeudi(etat.semaine).getFullYear()); });
     $('sig-tout').addEventListener('change', tableSignatures);
     $('form-meteo').addEventListener('submit', enregistrerMeteo);
-    $('form-obj').addEventListener('submit', enregistrerReglages);
-    // Le profil choisi active les bons champs d'objectif.
-    $('reglages').addEventListener('change', function (e) {
-      if (!e.target.matches('select[name="profil"]')) return;
-      var tr = e.target.closest('tr'), dir = e.target.value === 'directeur_agence';
-      tr.querySelector('[name="marge_annuelle"]').disabled = !dir;
-      tr.querySelector('[name="marge_embarque"]').disabled = dir;
-      tr.querySelector('[name="marge_new_business"]').disabled = dir;
-    });
     $('maj-hubspot').addEventListener('click', majHubspot);
     $('lignes').addEventListener('change', function (e) { if (e.target.matches('select.meteo-ligne')) meteoLigne(e.target); });
     document.querySelectorAll('.onglets button').forEach(function (b) { b.addEventListener('click', function () { onglet(b.dataset.onglet); }); });
