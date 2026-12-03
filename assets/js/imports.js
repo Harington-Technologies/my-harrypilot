@@ -18,6 +18,11 @@
       lire: lireRentabilite
     },
     {
+      cle: 'activite', titre: 'Rentabilité des collaborateurs', table: 'vsa_activite', parAnnee: false, periode: true,
+      aide: "Export VSA « Indicateurs sur activité » (ActivitiesByUserReportGrid) : par collaborateur et par affaire sur une période, jours, CA, coût et marge, y compris le hors activité client (intercontrat), les congés et la provision CP/RTT. Alimente l'onglet Production du cockpit. Un nouvel import remplace le précédent.",
+      lire: lireActivite
+    },
+    {
       cle: 'cra', titre: 'Jours produits (CRA)', table: 'vsa_cra', parAnnee: true,
       aide: "Export VSA des jours saisis dans les CRA, par collaborateur, affaire et mois (ou par jour). Indiquez ci-dessous quelle colonne correspond à quoi si la détection automatique se trompe.",
       champs: [
@@ -129,6 +134,30 @@
     return { lignes: out, annees: uniques(out.map(function (x) { return x.annee; })), avert: '' };
   }
 
+  // Indicateurs sur activité : une ligne par collaborateur et affaire ; les lignes « [X] … » portent l'activité hors client.
+  function lireActivite(lignes) {
+    var h = (lignes[0] || []).map(function (x) { return String(x || '').replace(/\s+/g, ' ').trim(); });
+    var idx = function (re) { return h.findIndex(function (x) { return re.test(x); }); };
+    var c = { entite: idx(/^entit[ée]$/i), collab: idx(/^collab/i), client: idx(/^client$/i), entAff: idx(/^entit[ée] de l.affaire/i), ref: idx(/^r[ée]f[ée]rence de l.affaire/i),
+      objet: idx(/^objet de l.affaire/i), type: idx(/^type$/i), presta: idx(/^prestation$/i), pct: idx(/% activit/i), jours: idx(/activit[ée] en jours/i),
+      uo: idx(/autres unit/i), ca: idx(/^ca$/i), cout: idx(/^co[uû]t$/i), mb: idx(/^mb$/i) };
+    if (c.collab < 0 || c.jours < 0 || c.mb < 0) throw new Error("Colonnes « Collab. », « Activité en jours » et « MB » introuvables : ce n'est pas l'export Indicateurs sur activité.");
+    var out = [];
+    lignes.slice(1).forEach(function (r) {
+      var nom = texte(r[c.collab]); if (!nom) return;
+      var cl = texte(r[c.client]) || '', cat = 'client';
+      if (/^\[X\]/.test(cl)) {
+        cat = /hors activit/i.test(cl) ? 'hors_activite' : /pos[ée]s/i.test(cl) ? 'cp_rtt' : /d[ée]pass/i.test(cl) ? 'depassement_cp' : /pr[ée]visionnels|restants/i.test(cl) ? 'provision_cp' : 'autre';
+        cl = cl.replace(/^\[X\]\s*/, '').replace(/\s*:.*$/, '').trim();
+      }
+      out.push({ entite: texte(r[c.entite]), collaborateur: nom.replace(/\s*\(S\/T\)\s*$/i, ''), sous_traitant: /\(S\/T\)\s*$/i.test(nom), categorie: cat, client: cl || null,
+        entite_affaire: c.entAff >= 0 ? texte(r[c.entAff]) : null, affaire: c.ref >= 0 ? texte(r[c.ref]) : null, objet: c.objet >= 0 ? texte(r[c.objet]) : null,
+        type: c.type >= 0 ? texte(r[c.type]) : null, prestation: c.presta >= 0 ? texte(r[c.presta]) : null, pct_activite: nombre(r[c.pct]), jours: nombre(r[c.jours]),
+        autres_uo: c.uo >= 0 ? nombre(r[c.uo]) : null, ca: nombre(r[c.ca]), cout: nombre(r[c.cout]), mb: nombre(r[c.mb]) });
+    });
+    return { lignes: out, annees: [], avert: '' };
+  }
+
   // Imports à colonnes choisies (CRA, affaires)
   function devineColonnes(type, entetes) {
     var pris = {};
@@ -228,6 +257,11 @@
 
   function analyser(t) {
     var s = etat[t.cle], el = $('apercu-' + t.cle), html = '';
+    if (t.periode) {
+      if (!s.periode) { var auj = new Date(); s.periode = { debut: auj.getFullYear() + '-01-01', fin: P.iso(new Date(auj.getFullYear(), auj.getMonth(), 0)) }; }
+      html += '<div class="champs"><label>Période du<input type="date" data-periode="debut" value="' + s.periode.debut + '"></label><label>au<input type="date" data-periode="fin" value="' + s.periode.fin + '"></label></div>' +
+        '<p class="small muted" style="margin: 0">L\'export ne contient pas ses dates : indiquez la période choisie dans VSA.</p>';
+    }
     if (t.champs) {
       html += '<div class="champs">' + t.champs.map(function (f) {
         return '<label>' + esc(f.nom) + (f.requis ? ' *' : '') + '<select data-champ="' + f.cle + '"><option value="">—</option>' +
@@ -243,13 +277,14 @@
         '<div class="tableau"><table><thead><tr>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         ex.map(function (l) { return '<tr>' + cols.map(function (c) { return '<td>' + esc(l[c] == null ? '' : l[c]) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
         '<div class="actions" style="justify-content: flex-end"><p class="status" role="status" id="st-' + t.cle + '" style="margin-right: auto">' +
-        (t.parAnnee && r.annees.length ? 'Les données ' + r.annees.join(', ') + ' déjà importées seront remplacées.' : t.cle === 'affaires' ? 'Les affaires existantes sont mises à jour, les nouvelles ajoutées.' : '') +
+        (t.parAnnee && r.annees.length ? 'Les données ' + r.annees.join(', ') + ' déjà importées seront remplacées.' : t.cle === 'affaires' ? 'Les affaires existantes sont mises à jour, les nouvelles ajoutées.' : t.periode ? 'Le précédent import sera remplacé.' : '') +
         '</p><button type="button" class="bouton" data-importer="' + t.cle + '"' + (r.lignes.length ? '' : ' disabled') + '>Importer</button></div>';
     } catch (err) {
       s.resultat = null;
       html += '<p class="status is-error">' + esc(err.message || String(err)) + '</p>';
     }
     el.innerHTML = html;
+    el.querySelectorAll('input[data-periode]').forEach(function (i) { i.addEventListener('change', function () { s.periode[i.dataset.periode] = i.value; }); });
     el.querySelectorAll('select[data-champ]').forEach(function (sel) {
       sel.addEventListener('change', function () { s.map[sel.dataset.champ] = sel.value === '' ? null : Number(sel.value); analyser(t); });
     });
@@ -261,6 +296,10 @@
       var c = uniques(l.map(function (x) { return x.collaborateur; })).length, a = uniques(l.map(function (x) { return x.affaire; })).length;
       var st = uniques(l.filter(function (x) { return x.sous_traitant; }).map(function (x) { return x.collaborateur; })).length;
       return '<p class="small muted" style="margin: 0">' + n0(c) + ' collaborateurs (dont ' + n0(st) + ' sous-traitants) · ' + n0(a) + ' affaires</p>';
+    }
+    if (t.cle === 'activite') {
+      var sm2 = function (f, k) { return l.filter(f).reduce(function (a, x) { return a + (x[k] || 0); }, 0); }, cl2 = function (x) { return x.categorie === 'client'; }, ha = function (x) { return x.categorie === 'hors_activite'; };
+      return '<p class="small muted" style="margin: 0">' + n0(uniques(l.map(function (x) { return x.collaborateur; })).length) + ' collaborateurs · ' + n0(sm2(cl2, 'jours')) + ' jours client · ' + n0(sm2(ha, 'jours')) + ' jours hors activité client (coût ' + P.eur(sm2(ha, 'cout')) + ') · CA ' + P.eur(sm2(function () { return true; }, 'ca')) + ' · marge ' + P.eur(sm2(function () { return true; }, 'mb')) + '</p>';
     }
     if (t.cle === 'rentabilite') {
       var sm = function (k) { return l.reduce(function (a, x) { return a + (x[k] || 0); }, 0); };
@@ -277,7 +316,9 @@
   async function importer(t, bouton) {
     var s = etat[t.cle], r = s.resultat, st = $('st-' + t.cle);
     bouton.disabled = true;
-    var imp = await db.from('imports').insert({ type: t.cle, fichier: s.fichier, annee: r.annees.length === 1 ? r.annees[0] : null, nb_lignes: r.lignes.length }).select().single();
+    if (t.periode && (!s.periode.debut || !s.periode.fin || s.periode.fin < s.periode.debut)) { P.setStatus(st, 'Indiquez une période valide.', 'error'); bouton.disabled = false; return; }
+    var imp = await db.from('imports').insert({ type: t.cle, fichier: s.fichier, annee: r.annees.length === 1 ? r.annees[0] : (t.periode ? Number(s.periode.fin.slice(0, 4)) : null), nb_lignes: r.lignes.length,
+      periode_debut: t.periode ? s.periode.debut : null, periode_fin: t.periode ? s.periode.fin : null }).select().single();
     if (imp.error) { P.setStatus(st, P.errText(imp.error), 'error'); bouton.disabled = false; return; }
     var id = imp.data.id;
     try {
@@ -288,10 +329,15 @@
           if (d.error) throw d.error;
         }
       }
+      if (t.periode) {
+        P.setStatus(st, 'Suppression de l\'import précédent…');
+        var d2 = await db.from(t.table).delete().not('id', 'is', null);
+        if (d2.error) throw d2.error;
+      }
       for (var k = 0; k < r.lignes.length; k += LOT) {
         P.setStatus(st, 'Enregistrement… ' + n0(Math.min(k + LOT, r.lignes.length)) + ' / ' + n0(r.lignes.length));
-        var lot = r.lignes.slice(k, k + LOT).map(function (x) { return Object.assign({ import_id: id }, x); });
-        var w = t.parAnnee ? await db.from(t.table).insert(lot) : await db.from(t.table).upsert(lot, { onConflict: 'code' });
+        var lot = r.lignes.slice(k, k + LOT).map(function (x) { return Object.assign({ import_id: id }, t.periode ? { periode_debut: s.periode.debut, periode_fin: s.periode.fin } : {}, x); });
+        var w = t.cle === 'affaires' ? await db.from(t.table).upsert(lot, { onConflict: 'code' }) : await db.from(t.table).insert(lot);
         if (w.error) throw w.error;
       }
       await db.from('imports').update({ statut: 'ok', message: r.avert || null }).eq('id', id);
