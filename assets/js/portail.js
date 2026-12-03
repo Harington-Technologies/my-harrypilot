@@ -96,7 +96,7 @@
         '<span class="chevron" aria-hidden="true"></span></button><ul' + (ouvert ? '' : ' hidden') + '>' +
         sous.map(function (x) { return '<li><a href="' + racine + x.href + '"' + cur(x.href) + '>' + esc(x.nom) + '</a></li>'; }).join('') + '</ul></li>';
     };
-    if (profil && profil.role === 'admin') html += groupe('cockpit', 'Cockpit PDG', [{ nom: 'Tableau de bord', href: 'pilotage/index.html' }]);
+    if (profil && profil.role === 'admin') html += groupe('cockpit', 'Cockpit PDG', [{ nom: 'Tableau de bord', href: 'pilotage/index.html' }, { nom: 'Collaborateurs', href: 'pilotage/collaborateurs.html' }]);
     if (profil && profil.role === 'admin') html += groupe('imports', 'Imports', [{ nom: 'Imports VSA', href: 'imports/index.html' }]);
     ESPACES.forEach(function (e) {
       if (!e.href) {

@@ -381,29 +381,37 @@
     if (!l.length) return false;
     var nb = function (v) { return Number(v) || 0; }, S = function (a, k) { return a.reduce(function (t, x) { return t + nb(x[k]); }, 0); };
     var pc = function (a, b) { return b ? (a / b * 100).toFixed(1).replace('.', ',') + ' %' : '—'; };
-    var sal = l.filter(function (x) { return !x.sous_traitant; }), stt = l.filter(function (x) { return x.sous_traitant; });
-    var jc = S(sal, 'jours_client'), jh = S(sal, 'jours_hors_activite');
+    var stt = l.filter(function (x) { return x.sous_traitant; });
+    var sal = l.filter(function (x) { return !x.sous_traitant && x.statut !== 'non_productif'; });
+    var np = l.filter(function (x) { return !x.sous_traitant && x.statut === 'non_productif'; });
+    var jc = S(sal, 'jours_client'), jh = S(sal, 'jours_hors_activite'), ji = S(sal, 'jours_interne');
     var periode = imp && imp.periode_debut ? 'du ' + P.parse(imp.periode_debut).toLocaleDateString('fr-FR') + ' au ' + P.parse(imp.periode_fin).toLocaleDateString('fr-FR') : '';
-    var html = '<div class="carte"><div class="ligne-titre"><h2>Production et rentabilité des collaborateurs</h2><span class="muted small">' + esc(periode) + (imp ? ' · import du ' + esc(new Date(imp.importe_le).toLocaleDateString('fr-FR')) : '') + '</span></div><div class="grille">' +
-      tuile('Taux d\'activité des salariés', pc(jc, jc + jh), n0(jc) + ' j client · ' + n0(jh) + ' j hors activité client') +
-      tuile('Coût du hors activité client', eur(S(sal, 'cout_hors_activite')), n0(sal.filter(function (x) { return nb(x.jours_hors_activite) > 0; }).length) + ' salariés concernés') +
-      tuile('Marge des salariés', eur(S(sal, 'mb')), 'CA ' + eur(S(sal, 'ca')) + ' · ' + pc(S(sal, 'mb'), S(sal, 'ca'))) +
-      tuile('Marge des sous-traitants', eur(S(stt, 'mb')), n0(stt.length) + ' sous-traitants · ' + pc(S(stt, 'mb'), S(stt, 'ca'))) +
-      tuile('Marge totale', eur(S(l, 'mb')), 'après intercontrat et provision congés · ' + pc(S(l, 'mb'), S(l, 'ca'))) +
-      '</div><p class="source">Source : export VSA « Indicateurs sur activité », importé dans Imports VSA. Taux d\'activité = jours client / (jours client + jours hors activité client), congés exclus.</p></div>';
+    var html = '<div class="carte"><div class="ligne-titre"><h2>Production et rentabilité des collaborateurs</h2><span class="muted small">' + esc(periode) + (imp ? ' · import du ' + esc(new Date(imp.importe_le).toLocaleDateString('fr-FR')) : '') + '</span></div>' +
+      '<h3 style="margin: 0">Productifs : ' + n0(sal.length) + ' salariés et ' + n0(stt.length) + ' sous-traitants</h3><div class="grille">' +
+      tuile('Taux d\'activité des salariés productifs', pc(jc, jc + ji + jh), n0(jc) + ' j client · ' + n0(ji) + ' j projets internes · ' + n0(jh) + ' j intercontrat') +
+      tuile('Coût de l\'intercontrat', eur(S(sal, 'cout_hors_activite')), n0(sal.filter(function (x) { return nb(x.jours_hors_activite) > 0; }).length) + ' salariés concernés') +
+      tuile('Marge des salariés productifs', eur(S(sal, 'mb')), 'CA ' + eur(S(sal, 'ca')) + ' · ' + pc(S(sal, 'mb'), S(sal, 'ca'))) +
+      tuile('Marge des sous-traitants', eur(S(stt, 'mb')), pc(S(stt, 'mb'), S(stt, 'ca')) + ' du CA') +
+      '</div><h3 style="margin: 8px 0 0">Non productifs : ' + n0(np.length) + ' salariés</h3><div class="grille">' +
+      tuile('Coût des non productifs', eur(S(np, 'cout')), np.length ? 'fonctions support et siège' : 'aucun collaborateur classé non productif') +
+      tuile('Marge totale', eur(S(l, 'mb')), 'productifs + sous-traitants − non productifs · ' + pc(S(l, 'mb'), S(l, 'ca'))) +
+      '</div><p class="source">Source : export VSA « Indicateurs sur activité ». Taux d\'activité = jours client / (jours client + projets internes + intercontrat), congés exclus. Classement productif / non productif : <a href="collaborateurs.html">Pilotage › Collaborateurs</a>.</p></div>';
     // Par entité
     var ent = {};
-    l.forEach(function (x) { var k = x.entite || '—', e = ent[k] = ent[k] || { n: 0, jc: 0, jh: 0, ca: 0, mb: 0, ch: 0 }; e.n++; e.jc += nb(x.jours_client); if (!x.sous_traitant) e.jh += nb(x.jours_hors_activite); e.ca += nb(x.ca); e.mb += nb(x.mb); e.ch += nb(x.cout_hors_activite); });
-    html += '<div class="carte"><h2>Par entité</h2><div class="tableau"><table><thead><tr><th>Entité</th><th>Collaborateurs</th><th>Jours client</th><th>Jours hors activité</th><th>Taux d\'activité</th><th>CA</th><th>Marge</th><th>% marge</th><th>Coût hors activité</th></tr></thead><tbody>' +
+    l.forEach(function (x) { if (x.statut === 'non_productif' && !x.sous_traitant) return; var k = x.entite || '—', e = ent[k] = ent[k] || { n: 0, jc: 0, jh: 0, ca: 0, mb: 0, ch: 0 }; e.n++; e.jc += nb(x.jours_client); if (!x.sous_traitant) e.jh += nb(x.jours_hors_activite) + nb(x.jours_interne); e.ca += nb(x.ca); e.mb += nb(x.mb); e.ch += nb(x.cout_hors_activite); });
+    html += '<div class="carte"><h2>Par entité (productifs)</h2><div class="tableau"><table><thead><tr><th>Entité</th><th>Collaborateurs</th><th>Jours client</th><th>Jours internes et intercontrat</th><th>Taux d\'activité</th><th>CA</th><th>Marge</th><th>% marge</th><th>Coût intercontrat</th></tr></thead><tbody>' +
       Object.keys(ent).sort(function (a, b) { return ent[b].ca - ent[a].ca; }).map(function (k) { var e = ent[k]; return '<tr><td>' + esc(k) + '</td><td>' + n0(e.n) + '</td><td>' + n0(e.jc) + '</td><td>' + n0(e.jh) + '</td><td>' + pc(e.jc, e.jc + e.jh) + '</td><td>' + eur(e.ca) + '</td><td>' + eur(e.mb) + '</td><td>' + pc(e.mb, e.ca) + '</td><td>' + eur(e.ch) + '</td></tr>'; }).join('') +
       '</tbody></table></div></div>';
     // Intercontrat et collaborateurs en perte
     var inter = sal.filter(function (x) { return nb(x.jours_hors_activite) > 0; }).sort(function (a, b) { return nb(b.cout_hors_activite) - nb(a.cout_hors_activite); }).slice(0, 15);
-    var perte = l.filter(function (x) { return nb(x.mb) < 0; }).sort(function (a, b) { return nb(a.mb) - nb(b.mb); }).slice(0, 15);
-    html += '<div class="colonnes"><div class="carte"><h2>Hors activité client (salariés)</h2><div class="tableau"><table><thead><tr><th>Collaborateur</th><th>Jours hors activité</th><th>Jours client</th><th>Coût</th></tr></thead><tbody>' +
+    var perte = l.filter(function (x) { return nb(x.mb) < 0 && x.statut !== 'non_productif'; }).sort(function (a, b) { return nb(a.mb) - nb(b.mb); }).slice(0, 15);
+    html += '<div class="colonnes"><div class="carte"><h2>Intercontrat (salariés productifs)</h2><div class="tableau"><table><thead><tr><th>Collaborateur</th><th>Jours d\'intercontrat</th><th>Jours client</th><th>Coût</th></tr></thead><tbody>' +
       inter.map(function (x) { return '<tr><td>' + esc(x.collaborateur) + '<span class="note">' + esc(x.entite || '') + '</span></td><td>' + n0(x.jours_hors_activite) + '</td><td>' + n0(x.jours_client) + '</td><td><span class="alerte">' + eur(x.cout_hors_activite) + '</span></td></tr>'; }).join('') + '</tbody></table></div></div>' +
-      '<div class="carte"><h2>Collaborateurs à marge négative</h2><div class="tableau"><table><thead><tr><th>Collaborateur</th><th>CA</th><th>Marge</th></tr></thead><tbody>' +
+      '<div class="carte"><h2>Productifs à marge négative</h2><div class="tableau"><table><thead><tr><th>Collaborateur</th><th>CA</th><th>Marge</th></tr></thead><tbody>' +
       perte.map(function (x) { return '<tr><td>' + esc(x.collaborateur) + '<span class="note">' + esc((x.sous_traitant ? 'sous-traitant · ' : '') + (x.clients || 'sans client')) + '</span></td><td>' + eur(x.ca) + '</td><td><span class="alerte">' + eur(x.mb) + '</span></td></tr>'; }).join('') + '</tbody></table></div></div></div>';
+    html += '<div class="carte"><div class="ligne-titre"><h2>Non productifs</h2><a class="small" href="collaborateurs.html">Modifier le classement</a></div><div class="tableau"><table><thead><tr><th>Collaborateur</th><th>Fonction</th><th>Entité</th><th>Coût</th><th>Classement</th></tr></thead><tbody>' +
+      (np.length ? np.sort(function (a, b) { return nb(b.cout) - nb(a.cout); }).map(function (x) { return '<tr><td>' + esc(x.collaborateur) + '</td><td>' + esc(x.fonction || '—') + '</td><td>' + esc(x.entite || '') + '</td><td>' + eur(x.cout) + '</td><td>' + (x.statut_source === 'auto' ? '<span class="alerte">proposé, à valider</span>' : 'validé') + '</td></tr>'; }).join('') : '<tr><td colspan="5" class="muted">Aucun.</td></tr>') +
+      '</tbody></table></div></div>';
     el.innerHTML = html;
     return true;
   }
