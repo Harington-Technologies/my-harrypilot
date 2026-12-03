@@ -21,8 +21,10 @@
       db.from('commerciaux').select('*').order('nom'),
       db.from('objectifs_commerciaux').select('*').eq('annee', etat.annee),
       db.from('suivi_budget').select('*').eq('annee', etat.annee).order('date_arrete', { ascending: false }),
-      db.from('signatures').select('commercial')
+      db.from('signatures').select('commercial'),
+      db.from('realise_commercial').select('*').eq('annee', etat.annee)
     ]);
+    etat.realise = r[4].data || [];
     if (r[0].error) { P.setStatus($('st-obj'), P.errText(r[0].error), 'error'); return; }
     etat.commerciaux = r[0].data || [];
     etat.objectifs = {}; (r[1].data || []).forEach(function (o) { etat.objectifs[o.hubspot_owner_id] = o; });
@@ -59,10 +61,11 @@
     prerempliSaisie(a);
     var el = $('sb');
     if (!c) { el.innerHTML = '<p class="vide">Aucun commercial dans l\'équipe.</p>'; return; }
+    var vsa = realiseVsa(c, a ? P.parse(a.date_arrete).getMonth() + 1 : null);
     var sansObj = !o || (o.marge_embarque == null && o.marge_new_business == null && o.marge_annuelle == null);
-    if (sansObj && !a) { el.innerHTML = '<p class="vide">Pas d\'objectif ni d\'arrêté ' + etat.annee + ' pour ' + esc(c.nom) + '.</p>'; return; }
+    if (sansObj && !a) { el.innerHTML = '<p class="vide">Pas d\'objectif ni d\'arrêté ' + etat.annee + ' pour ' + esc(c.nom) + '.</p>' + blocVsa(c, vsa, null); return; }
     o = o || {};
-    if (!a) { el.innerHTML = '<p class="vide">Pas encore d\'arrêté pour ' + esc(c.nom) + ' : ouvrez « Saisir un arrêté ».</p>'; return; }
+    if (!a) { el.innerHTML = '<p class="vide">Pas encore d\'arrêté pour ' + esc(c.nom) + ' : créez-le depuis VSA ci-dessous ou ouvrez « Saisir un arrêté ».</p>' + blocVsa(c, vsa, null); return; }
 
     var oe = Number(o.marge_embarque) || 0, on = Number(o.marge_new_business) || 0, ot = (oe + on) || Number(o.marge_annuelle) || 0;
     var re = Number(a.realise_embarque) || 0, rn = Number(a.realise_newbiz) || 0, rt = re + rn;
@@ -122,7 +125,53 @@
         Object.keys(a.detail.totaux || {}).map(function (t) { var x = a.detail.totaux[t]; return '<tr class="total"><td>' + esc(t) + '</td>' + cols.slice(1).map(function (k) { return '<td>' + cell(k, x[k]) + '</td>'; }).join('') + '</tr>'; }).join('') +
         '</tbody></table></div>' + (a.detail.titre ? '<p class="source">' + esc(a.detail.titre) + '</p>' : '');
     }
-    el.innerHTML = html;
+    el.innerHTML = html + blocVsa(c, vsa, a);
+  }
+
+  // Réalisé d'après l'export « Rentabilité des contrats » : portefeuille propre du commercial (sans son équipe pour un directeur d'agence).
+  function realiseVsa(c, jusqua) {
+    var k = cleNom(c.nom), l = (etat.realise || []).filter(function (x) { return cleNom(x.commercial) === k; });
+    if (!l.length) return null;
+    var dm = Math.max.apply(null, (etat.realise || []).map(function (x) { return x.mois; }));
+    if (jusqua && jusqua < dm) { dm = jusqua; l = l.filter(function (x) { return x.mois <= dm; }); }
+    var r = { mois: dm, embarque: { ca: 0, marge: 0 }, new_business: { ca: 0, marge: 0 } };
+    l.forEach(function (x) { var t = r[x.categorie]; t.ca += Number(x.ca_production) || 0; t.marge += Number(x.marge_production) || 0; });
+    return r;
+  }
+  function dernierMois() { return Math.max.apply(null, (etat.realise || []).map(function (x) { return x.mois; }).concat([1])); }
+  function blocVsa(c, v, a) {
+    if (!v) return (etat.realise || []).length ? '<p class="source">Aucun contrat au nom de ' + esc(c.nom) + ' dans la rentabilité VSA importée.</p>' : '<p class="source">Importez la « Rentabilité des contrats » dans Imports VSA pour comparer avec le réalisé VSA.</p>';
+    var NOMS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    var ecart = function (x, y) { if (y == null) return ''; var d = x - y; return Math.abs(d) < 1 ? '<span class="ok">=</span>' : '<span class="' + (d > 0 ? 'ok' : 'alerte') + '">' + (d > 0 ? '+' : '') + eur(d) + '</span>'; };
+    var re = a ? num(a.realise_embarque) : null, rn = a ? num(a.realise_newbiz) : null;
+    var ligne = function (lib, t, f) { return '<tr><td>' + lib + '</td><td>' + eur(t.ca) + '</td><td>' + eur(t.marge) + '</td><td>' + pc2(t.ca ? t.marge / t.ca : null) + '</td><td>' + (f != null ? eur(f) : '—') + '</td><td>' + ecart(t.marge, f) + '</td></tr>'; };
+    var tot = { ca: v.embarque.ca + v.new_business.ca, marge: v.embarque.marge + v.new_business.marge };
+    return '<h3 style="margin: 8px 0 0">Réalisé VSA — janvier à ' + NOMS[v.mois - 1] + ' ' + etat.annee + '</h3>' +
+      '<div class="tableau"><table><thead><tr><th>Contrats ' + esc(c.nom) + '</th><th>CA production</th><th>Marge production</th><th>% marge</th><th>Réalisé de l\'arrêté</th><th>Écart</th></tr></thead><tbody>' +
+      ligne('Embarqué (affaires avant ' + etat.annee + ')', v.embarque, re) + ligne('New business (affaires ' + etat.annee + ')', v.new_business, rn) +
+      '<tr class="total"><td>Total</td><td>' + eur(tot.ca) + '</td><td>' + eur(tot.marge) + '</td><td>' + pc2(tot.ca ? tot.marge / tot.ca : null) + '</td><td>' + (a ? eur((re || 0) + (rn || 0)) : '—') + '</td><td>' + (a ? ecart(tot.marge, (re || 0) + (rn || 0)) : '') + '</td></tr></tbody></table></div>' +
+      '<div class="actions" style="justify-content: space-between"><p class="source" style="margin: 0">Portefeuille propre de ' + esc(c.nom) + (c.profil === 'directeur_agence' ? ', sans les commerciaux de son agence' : '') + '. Le réalisé de l\'arrêté vient de sa fiche (même date si possible).</p>' +
+      '<button type="button" class="bouton secondaire" id="arrete-vsa" data-mois="' + dernierMois() + '">Créer l\'arrêté fin ' + NOMS[dernierMois() - 1] + ' depuis VSA</button></div>';
+  }
+
+  async function arreteDepuisVsa(b) {
+    var id = Number($('sb-com').value), c = etat.commerciaux.find(function (x) { return x.hubspot_owner_id === id; }), v = c && realiseVsa(c, Number(b.dataset.mois)), st = $('st-obj');
+    if (!v) return;
+    var m = Number(b.dataset.mois), fin = new Date(etat.annee, m, 0), date = P.iso(fin);
+    var prec = etat.arretes.filter(function (x) { return x.hubspot_owner_id === id; })[0] || {};
+    var l = { hubspot_owner_id: id, annee: etat.annee, date_arrete: date, perimetre: 'contrats du commercial (VSA)', source: 'import Rentabilité des contrats',
+      realise_embarque: Math.round(v.embarque.marge), realise_newbiz: Math.round(v.new_business.marge),
+      ca_prod_embarque: Math.round(v.embarque.ca), ca_prod_newbiz: Math.round(v.new_business.ca),
+      taux_marge_embarque: v.embarque.ca ? v.embarque.marge / v.embarque.ca : null, taux_marge_newbiz: v.new_business.ca ? v.new_business.marge / v.new_business.ca : null,
+      proj_embarque: prec.proj_embarque != null ? prec.proj_embarque : null, proj_newbiz: prec.proj_newbiz != null ? prec.proj_newbiz : null,
+      montant_avance: prec.montant_avance != null ? prec.montant_avance : null, montant_verse_estime: prec.montant_verse_estime != null ? prec.montant_verse_estime : null, maj_le: new Date().toISOString() };
+    if (etat.arretes.some(function (x) { return x.hubspot_owner_id === id && x.date_arrete === date && !/VSA|Rentabilit/.test(x.source || '') }) && b.dataset.confirme !== '1') {
+      b.dataset.confirme = '1'; b.textContent = 'Remplacer l\'arrêté du ' + fin.toLocaleDateString('fr-FR') + ' ?'; return;
+    }
+    var r = await db.from('suivi_budget').upsert(l, { onConflict: 'hubspot_owner_id,annee,date_arrete' });
+    if (r.error) { P.setStatus(st, P.errText(r.error), 'error'); return; }
+    P.setStatus(st, 'Arrêté du ' + fin.toLocaleDateString('fr-FR') + ' créé depuis VSA pour ' + c.nom + (prec.date_arrete ? ' (projection et avances reprises de l\'arrêté précédent).' : '.'), 'ok');
+    await charger(); $('sb-com').value = String(id); listeDates(); $('sb-date').value = date; suiviBudget();
   }
 
   function prerempliSaisie(a) {
@@ -246,6 +295,7 @@
 
   async function action(e) {
     var b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'arrete-vsa') { arreteDepuisVsa(b); return; }
     var id, c, r, st = $('st-obj'), maintenant = new Date().toISOString();
     if (b.dataset.retirer) {
       id = Number(b.dataset.retirer); c = etat.commerciaux.find(function (x) { return x.hubspot_owner_id === id; });

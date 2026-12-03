@@ -294,7 +294,7 @@
       { cle: 'consultants_mission', nom: 'Consultants en mission' },
       { cle: 'cra_valides', nom: 'CRA validés', unite: '%' }
     ] },
-    finance: { titre: 'Finance du mois', source: 'VSA (facturation)', periode: 'mois', indicateurs: [
+    finance: { titre: 'Finance du mois', source: 'VSA (facturation) — importez la « Rentabilité des contrats » dans Imports VSA pour le détail', periode: 'mois', indicateurs: [
       { cle: 'ca_facture', nom: 'CA facturé', unite: '€' },
       { cle: 'encours_clients', nom: 'Encours clients', unite: '€' },
       { cle: 'factures_retard', nom: 'Factures échues non réglées' },
@@ -318,6 +318,58 @@
   };
   function fmt(v, u) { return u === '€' ? eur(v) : u === '%' ? n0(v) + ' %' : u === 'j' ? n0(v) + ' j' : n0(v); }
 
+  // Finance : rentabilité des contrats importée depuis VSA (Imports VSA).
+  async function finance(el, cle) {
+    var annee = jeudi(etat.semaine).getFullYear();
+    var r = await Promise.all([
+      db.from('finance_mensuel').select('*').eq('annee', annee).order('mois'),
+      db.from('finance_clients').select('*').eq('annee', annee).order('ca_production', { ascending: false }).limit(12),
+      db.from('finance_contrats').select('*').eq('annee', annee).lt('marge_production', 0).order('marge_production').limit(12),
+      db.from('imports').select('fichier, importe_le').eq('type', 'rentabilite').eq('statut', 'ok').order('importe_le', { ascending: false }).limit(1)
+    ]);
+    if (charges.finance !== cle) return;
+    var mois = r[0].data || [];
+    if (!mois.length) return false;
+    var S = function (k) { return mois.reduce(function (a, x) { return a + (Number(x[k]) || 0); }, 0); };
+    var pc = function (a, b) { return b ? (a / b * 100).toFixed(1).replace('.', ',') + ' %' : '—'; };
+    var NOMS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+    var imp = (r[3].data || [])[0];
+    var html = '<div class="carte"><div class="ligne-titre"><h2>Finance ' + annee + '</h2><span class="muted small">cumul janvier → ' + NOMS[mois[mois.length - 1].mois - 1] + (imp ? ' · import du ' + esc(new Date(imp.importe_le).toLocaleDateString('fr-FR')) : '') + '</span></div>' +
+      '<div class="grille">' +
+      tuile('CA de production', eur(S('ca_production')), n0(Math.max.apply(null, mois.map(function (x) { return x.contrats; }))) + ' contrats actifs au plus') +
+      tuile('Marge de production', eur(S('marge_production')), 'rentabilité ' + pc(S('marge_production'), S('ca_production'))) +
+      tuile('CA facturé', eur(S('ca_facture')), 'marge ' + eur(S('marge')) + ' · ' + pc(S('marge'), S('ca_facture'))) +
+      tuile('PCA / FAE', eur(S('pca_fae')), S('pca_fae') < 0 ? 'factures à établir (produit non facturé)' : 'produits constatés d\'avance') +
+      '</div>';
+    // Graphe : CA de production et CA facturé par mois, rentabilité en texte
+    var W = 640, H = 230, g = 40, b = 34, larg = (W - g) / mois.length;
+    var max = Math.max.apply(null, mois.map(function (x) { return Math.max(Number(x.ca_production) || 0, Number(x.ca_facture) || 0); })) || 1;
+    var y = function (v) { return H - b - (Math.max(0, v) / max) * (H - b - 14); };
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + (H + 22) + '" role="img" aria-label="CA de production et CA facturé par mois">';
+    [0, 0.5, 1].forEach(function (t) { var v = max * t; svg += '<line x1="' + g + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#E7ECF3"/><text x="0" y="' + (y(v) + 4) + '">' + n0(v / 1000) + ' k€</text>'; });
+    mois.forEach(function (x, i) {
+      var x0 = g + i * larg + larg * 0.16, bw = larg * 0.32, cp = Number(x.ca_production) || 0, cf = Number(x.ca_facture) || 0;
+      svg += '<rect x="' + x0 + '" y="' + y(cp) + '" width="' + bw + '" height="' + (H - b - y(cp)) + '" rx="2" fill="#354866"><title>' + NOMS[x.mois - 1] + ' : CA de production ' + eur(cp) + '</title></rect>';
+      svg += '<rect x="' + (x0 + bw + 2) + '" y="' + y(cf) + '" width="' + bw + '" height="' + (H - b - y(cf)) + '" rx="2" fill="#7B9FC7"><title>' + NOMS[x.mois - 1] + ' : CA facturé ' + eur(cf) + '</title></rect>';
+      svg += '<text x="' + (g + i * larg + larg / 2) + '" y="' + (H - b + 16) + '" text-anchor="middle">' + NOMS[x.mois - 1] + '</text>';
+      svg += '<text x="' + (g + i * larg + larg / 2) + '" y="' + (H + 14) + '" text-anchor="middle" style="fill:#9A5577">' + (cp ? Math.round((Number(x.marge_production) || 0) / cp * 100) + ' %' : '') + '</text>';
+    });
+    svg += '</svg>';
+    html += '<div class="graphe">' + svg + '</div><div class="legende"><span><i style="background:#354866"></i>CA de production</span><span><i style="background:#7B9FC7"></i>CA facturé</span><span style="color:#9A5577">en rose : rentabilité de production</span></div>';
+    html += '<div class="tableau"><table><thead><tr><th>Mois</th><th>CA production</th><th>Marge production</th><th>Rentabilité</th><th>CA facturé</th><th>Marge</th><th>PCA / FAE</th></tr></thead><tbody>' +
+      mois.map(function (x) { return '<tr><td>' + NOMS[x.mois - 1] + '</td><td>' + eur(x.ca_production) + '</td><td>' + eur(x.marge_production) + '</td><td>' + pc(Number(x.marge_production), Number(x.ca_production)) + '</td><td>' + eur(x.ca_facture) + '</td><td>' + eur(x.marge) + '</td><td>' + eur(x.pca_fae) + '</td></tr>'; }).join('') +
+      '<tr class="total"><td>Total</td><td>' + eur(S('ca_production')) + '</td><td>' + eur(S('marge_production')) + '</td><td>' + pc(S('marge_production'), S('ca_production')) + '</td><td>' + eur(S('ca_facture')) + '</td><td>' + eur(S('marge')) + '</td><td>' + eur(S('pca_fae')) + '</td></tr></tbody></table></div>' +
+      '<p class="source">Source : export VSA « Rentabilité des contrats », importé dans Imports VSA. Le dernier mois peut être incomplet (CRA en cours).</p></div>';
+    var cl = r[1].data || [], neg = r[2].data || [];
+    html += '<div class="colonnes"><div class="carte"><h2>Premiers clients</h2><div class="tableau"><table><thead><tr><th>Client</th><th>CA production</th><th>Marge</th><th>Rentab.</th></tr></thead><tbody>' +
+      cl.map(function (x) { return '<tr><td>' + esc(x.client) + '<span class="note">' + n0(x.contrats) + ' contrat(s)</span></td><td>' + eur(x.ca_production) + '</td><td>' + eur(x.marge_production) + '</td><td>' + pc(Number(x.marge_production), Number(x.ca_production)) + '</td></tr>'; }).join('') + '</tbody></table></div></div>' +
+      '<div class="carte"><h2>Contrats en perte</h2><div class="tableau"><table><thead><tr><th>Contrat</th><th>Commercial</th><th>CA production</th><th>Marge</th></tr></thead><tbody>' +
+      (neg.length ? neg.map(function (x) { return '<tr><td>' + esc(x.affaire) + '<span class="note">' + esc((x.client || '') + ' · ' + (x.libelle || '')) + '</span></td><td>' + esc(x.commercial || '') + '</td><td>' + eur(x.ca_production) + '</td><td><span class="alerte">' + eur(x.marge_production) + '</span></td></tr>'; }).join('') : '<tr><td colspan="4" class="muted">Aucun.</td></tr>') +
+      '</tbody></table></div></div></div>';
+    el.innerHTML = html;
+    return true;
+  }
+
   async function rubrique(nom) {
     var R = RUBRIQUES[nom], el = $('p-' + nom);
     var periode = R.periode === 'semaine' ? P.iso(etat.semaine) : moisDe(etat.semaine) + '-01';
@@ -325,6 +377,7 @@
     if (charges[nom] === cle) return;
     charges[nom] = cle;
     el.innerHTML = '<div class="carte"><p class="muted">Chargement…</p></div>';
+    if (nom === 'finance' && await finance(el, cle)) return;
     var r = await db.from('indicateurs').select('*').eq('domaine', nom).lte('periode', periode).order('periode', { ascending: false }).limit(200);
     var rows = r.data || [];
     var tuiles = R.indicateurs.map(function (ind) {

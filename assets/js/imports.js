@@ -13,6 +13,11 @@
       lire: lireTjmPrj
     },
     {
+      cle: 'rentabilite', titre: 'Rentabilité des contrats', table: 'vsa_rentabilite', parAnnee: true,
+      aide: "Export VSA « Rentabilité des contrats » (SalesPackGap2Grid) : par contrat et par mois, coût, CA et marge de production, CA facturé, marge, PCA / FAE. Alimente le réalisé des commerciaux (embarqué / new business) et la rubrique Finance du cockpit.",
+      lire: lireRentabilite
+    },
+    {
       cle: 'cra', titre: 'Jours produits (CRA)', table: 'vsa_cra', parAnnee: true,
       aide: "Export VSA des jours saisis dans les CRA, par collaborateur, affaire et mois (ou par jour). Indiquez ci-dessous quelle colonne correspond à quoi si la détection automatique se trompe.",
       champs: [
@@ -91,6 +96,37 @@
       });
     });
     return { lignes: out, annees: uniques(out.map(function (x) { return x.annee; })), avert: avert ? avert + ' ligne(s) sans PRJ (marge non calculable)' : '' };
+  }
+
+  // Rentabilité des contrats : un bloc de lignes « Indicateurs » par contrat et collaborateurs, une colonne par mois.
+  var INDICATEURS = { 'coût (prj ou achat s/t)': 'cout', 'charges en plus': 'charges', 'frais': 'frais', 'ca production': 'ca_production',
+    'marge production': 'marge_production', 'ca facturé': 'ca_facture', 'marge': 'marge', 'pca (+) / fae (-)': 'pca_fae' };
+  function lireRentabilite(lignes) {
+    var h = (lignes[0] || []).map(function (x) { return String(x || '').replace(/\s+/g, ' ').trim(); });
+    var idx = function (re) { return h.findIndex(function (x) { return re.test(x); }); };
+    var c = { client: idx(/^client$/i), ref: idx(/^r[ée]f\. contrat/i), lib: idx(/^libell[ée] contrat/i), com: idx(/^commercial$/i), col: idx(/^collaborateurs$/i), ind: idx(/^indicateurs$/i) };
+    if (c.ref < 0 || c.ind < 0) throw new Error("Colonnes « Réf. contrat » et « Indicateurs » introuvables : ce n'est pas l'export Rentabilité des contrats.");
+    var mois = [];
+    h.forEach(function (x, i) { var m = /^(\d{1,2})\/(\d{4})$/.exec(x); if (m) mois.push({ i: i, mois: +m[1], annee: +m[2] }); });
+    if (!mois.length) throw new Error('Aucune colonne mensuelle « m/aaaa » trouvée.');
+    var blocs = {}, ordre = [];
+    lignes.slice(1).forEach(function (r) {
+      var ind = INDICATEURS[String(r[c.ind] || '').trim().toLowerCase()];
+      if (!ind || !texte(r[c.ref])) return;
+      var k = [r[c.client], r[c.ref], r[c.col], r[c.com], r[c.lib]].join('|');
+      if (!blocs[k]) { blocs[k] = { client: texte(r[c.client]), affaire: texte(r[c.ref]), libelle: texte(r[c.lib]), commercial: texte(r[c.com]), collaborateurs: texte(r[c.col]), v: {} }; ordre.push(k); }
+      blocs[k].v[ind] = mois.map(function (m) { return nombre(r[m.i]); });
+    });
+    var out = [];
+    ordre.forEach(function (k) {
+      var b = blocs[k];
+      mois.forEach(function (m, j) {
+        var l = { annee: m.annee, mois: m.mois, client: b.client, affaire: b.affaire, libelle: b.libelle, commercial: b.commercial, collaborateurs: b.collaborateurs }, vide = true;
+        Object.keys(INDICATEURS).forEach(function (n) { var f = INDICATEURS[n], v = b.v[f] ? b.v[f][j] : null; l[f] = v; if (v) vide = false; });
+        if (!vide) out.push(l);
+      });
+    });
+    return { lignes: out, annees: uniques(out.map(function (x) { return x.annee; })), avert: '' };
   }
 
   // Imports à colonnes choisies (CRA, affaires)
@@ -225,6 +261,10 @@
       var c = uniques(l.map(function (x) { return x.collaborateur; })).length, a = uniques(l.map(function (x) { return x.affaire; })).length;
       var st = uniques(l.filter(function (x) { return x.sous_traitant; }).map(function (x) { return x.collaborateur; })).length;
       return '<p class="small muted" style="margin: 0">' + n0(c) + ' collaborateurs (dont ' + n0(st) + ' sous-traitants) · ' + n0(a) + ' affaires</p>';
+    }
+    if (t.cle === 'rentabilite') {
+      var sm = function (k) { return l.reduce(function (a, x) { return a + (x[k] || 0); }, 0); };
+      return '<p class="small muted" style="margin: 0">' + n0(uniques(l.map(function (x) { return x.affaire; })).length) + ' contrats · ' + n0(uniques(l.map(function (x) { return x.commercial; })).length) + ' commerciaux · CA production ' + P.eur(sm('ca_production')) + ' · marge production ' + P.eur(sm('marge_production')) + ' · CA facturé ' + P.eur(sm('ca_facture')) + '</p>';
     }
     if (t.cle === 'cra') {
       var j = l.reduce(function (s, x) { return s + x.jours; }, 0);
