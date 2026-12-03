@@ -85,18 +85,23 @@
     if (!nav) return;
     var manager = profil && (profil.role === 'directeur' || profil.role === 'admin');
     var cur = function (h) { return h === page ? ' aria-current="page"' : ''; };
-    var html = '<div class="marque"><img src="' + racine + 'logo-harington.png" alt="Harington"><span>Portail du siège</span></div><ul>' +
-      (profil && profil.role === 'admin' ? '<li><a href="' + racine + 'pilotage/index.html">Cockpit PDG</a><ul>' +
-        '<li><a href="' + racine + 'pilotage/index.html"' + cur('pilotage/index.html') + '>Tableau de bord</a></li></ul></li>' : '');
+    var html = '<div class="marque"><img src="' + racine + 'logo-harington.png" alt="Harington"><span>Portail du siège</span></div><ul class="menu">';
+    // Rubriques repliables : un clic déplie les sous-rubriques, un second clic les cache. La rubrique de la page courante est ouverte.
+    var ouvertes = {};
+    try { ouvertes = JSON.parse(localStorage.getItem('menu-ouvert') || '{}'); } catch (e) { ouvertes = {}; }
+    var groupe = function (cle, nom, sous) {
+      var actif = sous.some(function (x) { return x.href === page; });
+      var ouvert = cle in ouvertes ? ouvertes[cle] : actif;
+      return '<li class="groupe' + (actif ? ' actif' : '') + '"><button type="button" class="rubrique" aria-expanded="' + ouvert + '" data-cle="' + cle + '">' + esc(nom) +
+        '<span class="chevron" aria-hidden="true"></span></button><ul' + (ouvert ? '' : ' hidden') + '>' +
+        sous.map(function (x) { return '<li><a href="' + racine + x.href + '"' + cur(x.href) + '>' + esc(x.nom) + '</a></li>'; }).join('') + '</ul></li>';
+    };
+    if (profil && profil.role === 'admin') html += groupe('cockpit', 'Cockpit PDG', [{ nom: 'Tableau de bord', href: 'pilotage/index.html' }]);
     ESPACES.forEach(function (e) {
       if (!e.href) { html += '<li><span class="inactif">' + esc(e.nom) + ' <small>bientôt</small></span></li>'; return; }
-      html += '<li><a href="' + racine + e.href + '">' + esc(e.nom) + '</a><ul>';
-      e.sous.forEach(function (s) {
-        if (s.manager && !manager) return;
-        if (s.admin && !(profil && profil.role === 'admin')) return;
-        html += '<li><a href="' + racine + s.href + '"' + cur(s.href) + '>' + esc(s.nom) + '</a></li>';
-      });
-      html += '</ul></li>';
+      html += groupe(e.nom.toLowerCase(), e.nom, e.sous.filter(function (x) {
+        return !(x.manager && !manager) && !(x.admin && !(profil && profil.role === 'admin'));
+      }));
     });
     var nomAff = profil ? ([profil.prenom, profil.nom].filter(Boolean).join(' ') || profil.email) : '';
     var ini = profil ? (((profil.prenom || '').charAt(0) + (profil.nom || '').charAt(0)) || profil.email.charAt(0)).toUpperCase() : '';
@@ -105,6 +110,15 @@
       '</strong><span class="small" style="color: var(--bord)">' + esc(roles[profil && profil.role] || '') +
       '</span><button type="button" id="deconnexion">Se déconnecter</button></div></div>';
     nav.innerHTML = html;
+    nav.querySelectorAll('button.rubrique').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var ouvrir = b.getAttribute('aria-expanded') !== 'true';
+        b.setAttribute('aria-expanded', String(ouvrir));
+        b.nextElementSibling.hidden = !ouvrir;
+        ouvertes[b.dataset.cle] = ouvrir;
+        try { localStorage.setItem('menu-ouvert', JSON.stringify(ouvertes)); } catch (e) { /* stockage indisponible */ }
+      });
+    });
     document.getElementById('deconnexion').addEventListener('click', async function () {
       await db.auth.signOut({ scope: 'local' });
       location.replace(racine + 'connexion.html');
