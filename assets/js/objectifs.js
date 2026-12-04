@@ -23,9 +23,12 @@
       db.from('objectifs_commerciaux').select('*').eq('annee', etat.annee),
       db.from('suivi_budget').select('*').eq('annee', etat.annee).order('date_arrete', { ascending: false }),
       db.from('signatures').select('commercial'),
-      db.from('bp_commercial_mois').select('*').eq('annee', etat.annee)
+      db.from('bp_commercial_mois').select('*').eq('annee', etat.annee),
+      db.from('agences').select('*'),
+      db.from('agence_membres').select('agence, nom')
     ]);
-    etat.bp = (r[4].data || []).map(function (x) { x.cle = cleNom(x.commercial); x.ca = Number(x.ca) || 0; x.marge = Number(x.marge) || 0; return x; });
+    etat.agences = r[5].data || []; etat.membres = r[6].data || [];
+    etat.bp = (r[4].data || []).map(function (x) { x.cle = cleNom(x.commercial); x.agence = agenceDe(x.commercial); x.ca = Number(x.ca) || 0; x.marge = Number(x.marge) || 0; return x; });
     etat.moisBp = Math.max.apply(null, etat.bp.map(function (x) { return x.mois; }).concat([0]));
     if (r[0].error) { P.setStatus($('st-obj'), P.errText(r[0].error), 'error'); return; }
     etat.commerciaux = r[0].data || [];
@@ -133,15 +136,28 @@
 
   // ======================= Réalisé automatique (BP) =======================
   // Portefeuille propre du commercial dans le BP : production VSA, achats rattachés et RFA, après reports et exclusions.
+  // Rattachement d'un nom VSA à une agence : tous les mots du nom du membre doivent s'y retrouver (comme dans le BP).
+  function jetons(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter(function (t) { return t.length >= 3; }); }
+  function agenceDe(nom) {
+    var j = jetons(nom);
+    var m = (etat.membres || []).find(function (x) { var t = jetons(x.nom); return t.length && t.every(function (y) { return j.indexOf(y) >= 0; }); });
+    return m ? m.agence : '';
+  }
+  // Agence dirigée par un directeur d'agence (objectif global = toute son agence).
+  function agenceDirigee(c) {
+    if (c.profil !== 'directeur_agence') return null;
+    return (etat.agences || []).find(function (a) { return a.directeur && cleNom(a.directeur) === cleNom(c.nom); }) || null;
+  }
   function realise(c, jusqua) {
-    var k = cleNom(c.nom), r = { embarque: { ca: 0, marge: 0 }, new_business: { ca: 0, marge: 0 }, mois: {} };
+    var ag = agenceDirigee(c), k = cleNom(c.nom), r = { embarque: { ca: 0, marge: 0 }, new_business: { ca: 0, marge: 0 }, mois: {} };
     etat.bp.forEach(function (x) {
-      if (x.cle !== k || x.mois > jusqua) return;
+      if ((ag ? x.agence !== ag.code : x.cle !== k) || x.mois > jusqua) return;
       r[x.categorie].ca += x.ca; r[x.categorie].marge += x.marge;
       var m = r.mois[x.mois] = r.mois[x.mois] || { embarque: 0, new_business: 0 };
       m[x.categorie] += x.marge;
     });
-    r.vide = !etat.bp.some(function (x) { return x.cle === k; });
+    r.vide = !etat.bp.some(function (x) { return ag ? x.agence === ag.code : x.cle === k; });
+    r.agence = ag;
     return r;
   }
   // Projection 12 mois : réalisé à date + rythme moyen des 3 derniers mois sur les mois restants.
@@ -154,7 +170,7 @@
     var r = realise(c, mois);
     if (r.vide) return null;
     var o = etat.objectifs[c.hubspot_owner_id] || {}, av = Number(o.avance_mensuelle) || 0;
-    return { date_arrete: P.iso(new Date(etat.annee, mois, 0)), perimetre: 'BP : production, achats et RFA', source: 'calculé automatiquement',
+    return { date_arrete: P.iso(new Date(etat.annee, mois, 0)), perimetre: r.agence ? 'objectif global : toute l\'agence ' + r.agence.nom : 'portefeuille propre', source: 'calculé automatiquement',
       realise_embarque: r.embarque.marge, realise_newbiz: r.new_business.marge,
       proj_embarque: projection(r, 'embarque', mois), proj_newbiz: projection(r, 'new_business', mois),
       ca_prod_embarque: r.embarque.ca, ca_prod_newbiz: r.new_business.ca,
@@ -169,7 +185,7 @@
       h += '<tr><td>' + MOIS[m - 1] + '</td><td>' + eur(x.embarque) + '</td><td>' + eur(x.new_business) + '</td><td>' + eur(x.embarque + x.new_business) + '</td><td>' + eur(ce + cn) + '</td></tr>';
     }
     return '<h3 style="margin: 8px 0 0">Marge mois par mois</h3><div class="tableau"><table><thead><tr><th>Mois de production</th><th>Embarqué</th><th>New business</th><th>Total du mois</th><th>Cumul</th></tr></thead><tbody>' + h + '</tbody></table></div>' +
-      '<p class="source">Réalisé calculé depuis le BP : portefeuille propre de ' + esc(c.nom) + (c.profil === 'directeur_agence' ? ' (sans les autres commerciaux de son agence)' : '') +
+      '<p class="source">Réalisé calculé depuis le BP : ' + (r.agence ? 'toute l\'agence ' + esc(r.agence.nom) + ' (objectif global du directeur)' : 'portefeuille propre de ' + esc(c.nom)) +
       ', marge de production moins les achats rattachés et les RFA, après les reports d\'affaires. Projection 12 mois : réalisé à date plus le rythme moyen des trois derniers mois sur les mois restants. Avancé à date : avance mensuelle × mois écoulés.</p>';
   }
 
@@ -206,13 +222,13 @@
         var v = x.v, solde = v.du == null ? null : v.du - v.avance, pr = v.ot ? v.pt / v.ot : null, seuil = x.o && x.o.seuil_atteinte != null ? Number(x.o.seuil_atteinte) : 0.7;
         if (v.ot) { tot.rObj += v.rt; tot.pObj += v.pt; }
         tot.ot += v.ot; tot.re += Number(x.a.realise_embarque) || 0; tot.rn += Number(x.a.realise_newbiz) || 0; tot.pt += v.pt; tot.du += v.du || 0; tot.av += v.avance;
-        return '<tr><td><button type="button" class="lien" data-voir="' + x.c.hubspot_owner_id + '">' + esc(x.c.nom) + '</button>' + (x.c.profil === 'directeur_agence' ? ' <span class="etiquette">directeur</span>' : '') + '</td>' +
+        return '<tr><td><button type="button" class="lien" data-voir="' + x.c.hubspot_owner_id + '">' + esc(x.c.nom) + '</button>' + (agenceDirigee(x.c) ? ' <span class="etiquette">' + esc(agenceDirigee(x.c).code) + ' · global</span>' : '') + '</td>' +
           '<td>' + (v.ot ? eur(v.ot) : '—') + '</td><td>' + eur(x.a.realise_embarque) + '</td><td>' + eur(x.a.realise_newbiz) + '</td><td><strong>' + eur(v.rt) + '</strong></td>' +
           '<td>' + pc(v.rt, v.ot) + '</td><td>' + eur(v.pt) + '</td><td>' + (pr == null ? '—' : '<span class="' + (x.o && x.o.mode_remuneration !== 'commission' && pr < seuil ? 'alerte' : 'ok') + '">' + Math.round(pr * 100) + ' %</span>') + '</td>' +
           '<td>' + (v.du == null ? '—' : eur(v.du)) + '</td><td>' + eur(v.avance) + '</td><td>' + (solde == null ? '—' : '<span class="' + (solde >= 0 ? '' : 'alerte') + '">' + eur(solde) + '</span>') + '</td></tr>';
       }).join('') +
-      '<tr class="total"><td>Équipe</td><td>' + eur(tot.ot) + '</td><td>' + eur(tot.re) + '</td><td>' + eur(tot.rn) + '</td><td>' + eur(tot.re + tot.rn) + '</td><td>' + pc(tot.rObj, tot.ot) + '</td><td>' + eur(tot.pt) + '</td><td>' + pc(tot.pObj, tot.ot) + '</td><td>' + eur(tot.du) + '</td><td>' + eur(tot.av) + '</td><td>' + eur(tot.du - tot.av) + '</td></tr>' +
-      '</tbody></table></div><p class="source">Réalisé = marge du portefeuille propre de chaque commercial dans le BP (production, achats rattachés, RFA, reports d\'affaires), embarqué = affaires antérieures à ' + etat.annee + '. Proj. % en rouge : sous le seuil d\'atteinte de la prime. Atteinte de l\'équipe : calculée sur les seuls commerciaux qui ont un objectif. Cliquez sur un nom pour le détail.</p>';
+      '<tr class="total"><td>Équipe</td><td colspan="7" class="muted small">Pas de total de réalisé : l\'objectif global d\'un directeur couvre déjà ses commerciaux.</td><td>' + eur(tot.du) + '</td><td>' + eur(tot.av) + '</td><td>' + eur(tot.du - tot.av) + '</td></tr>' +
+      '</tbody></table></div><p class="source">Réalisé = marge du portefeuille propre de chaque commercial dans le BP ; pour un directeur d\'agence, marge de toute son agence (objectif global) (production, achats rattachés, RFA, reports d\'affaires), embarqué = affaires antérieures à ' + etat.annee + '. Proj. % en rouge : sous le seuil d\'atteinte de la prime. Cliquez sur un nom pour le détail.</p>';
     el.innerHTML = html;
   }
 
