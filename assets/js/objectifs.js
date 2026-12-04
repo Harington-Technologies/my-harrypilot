@@ -4,6 +4,7 @@
   var P = window.PORTAIL, db = P.db, esc = P.esc, eur = P.eur;
   var $ = function (id) { return document.getElementById(id); };
   var etat = { annee: new Date().getFullYear(), commerciaux: [], objectifs: {}, arretes: [], nomsVsa: [] };
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   var CHAMPS_ARRETE = ['realise_embarque', 'realise_newbiz', 'proj_embarque', 'proj_newbiz', 'ca_prod_embarque', 'ca_prod_newbiz', 'montant_avance', 'montant_verse_estime'];
 
   function cleNom(s) {
@@ -22,9 +23,10 @@
       db.from('objectifs_commerciaux').select('*').eq('annee', etat.annee),
       db.from('suivi_budget').select('*').eq('annee', etat.annee).order('date_arrete', { ascending: false }),
       db.from('signatures').select('commercial'),
-      db.from('realise_commercial').select('*').eq('annee', etat.annee)
+      db.from('bp_commercial_mois').select('*').eq('annee', etat.annee)
     ]);
-    etat.realise = r[4].data || [];
+    etat.bp = (r[4].data || []).map(function (x) { x.cle = cleNom(x.commercial); x.ca = Number(x.ca) || 0; x.marge = Number(x.marge) || 0; return x; });
+    etat.moisBp = Math.max.apply(null, etat.bp.map(function (x) { return x.mois; }).concat([0]));
     if (r[0].error) { P.setStatus($('st-obj'), P.errText(r[0].error), 'error'); return; }
     etat.commerciaux = r[0].data || [];
     etat.objectifs = {}; (r[1].data || []).forEach(function (o) { etat.objectifs[o.hubspot_owner_id] = o; });
@@ -32,22 +34,23 @@
     var connus = new Set(etat.commerciaux.map(function (c) { return cleNom(c.nom); })), vus = {};
     (r[3].data || []).forEach(function (x) { var k = cleNom(x.commercial); if (x.commercial && !vus[k]) vus[k] = x.commercial; });
     etat.nomsVsa = Object.keys(vus).filter(function (k) { return !connus.has(k); }).map(function (k) { return joli(vus[k]); }).sort();
-    listeSuivi(); tableObjectifs(); listes();
+    listeSuivi(); vueEquipe(); tableObjectifs(); listes();
   }
 
   // ======================= Suivi budget =======================
   function listeSuivi() {
     var sel = $('sb-com'), avant = sel.value;
-    var avecArrete = new Set(etat.arretes.map(function (a) { return String(a.hubspot_owner_id); }));
-    var l = equipe().slice().sort(function (a, b) { return (avecArrete.has(String(b.hubspot_owner_id)) - avecArrete.has(String(a.hubspot_owner_id))) || a.nom.localeCompare(b.nom); });
-    sel.innerHTML = l.map(function (c) { return '<option value="' + c.hubspot_owner_id + '">' + esc(c.nom) + (avecArrete.has(String(c.hubspot_owner_id)) ? '' : ' (pas d\'arrêté)') + '</option>'; }).join('');
+    var l = equipe().slice().sort(function (a, b) { return a.nom.localeCompare(b.nom); });
+    sel.innerHTML = l.map(function (c) { return '<option value="' + c.hubspot_owner_id + '">' + esc(c.nom) + '</option>'; }).join('');
     if (avant && l.some(function (c) { return String(c.hubspot_owner_id) === avant; })) sel.value = avant;
     listeDates();
   }
   function listeDates() {
     var id = $('sb-com').value, sel = $('sb-date');
-    var l = etat.arretes.filter(function (a) { return String(a.hubspot_owner_id) === id; });
-    sel.innerHTML = l.length ? l.map(function (a) { return '<option>' + a.date_arrete + '</option>'; }).join('') : '<option value="">—</option>';
+    var l = etat.arretes.filter(function (a) { return String(a.hubspot_owner_id) === id; }), h = '';
+    for (var m = etat.moisBp; m >= 1; m--) h += '<option value="auto-' + m + '">fin ' + MOIS[m - 1] + ' (calculé)</option>';
+    h += l.map(function (a) { return '<option value="' + a.date_arrete + '">' + P.parse(a.date_arrete).toLocaleDateString('fr-FR') + ' (saisi)</option>'; }).join('');
+    sel.innerHTML = h || '<option value="">—</option>';
     suiviBudget();
   }
   function tuileS(nom, v, sous, cls) {
@@ -56,16 +59,16 @@
 
   function suiviBudget() {
     var id = $('sb-com').value, c = etat.commerciaux.find(function (x) { return String(x.hubspot_owner_id) === id; });
-    var o = etat.objectifs[id], a = etat.arretes.find(function (x) { return String(x.hubspot_owner_id) === id && x.date_arrete === $('sb-date').value; });
+    var choix = $('sb-date').value, auto = /^auto-/.test(choix);
+    var o = etat.objectifs[id], a = auto ? (c && arreteAuto(c, Number(choix.slice(5)))) : etat.arretes.find(function (x) { return String(x.hubspot_owner_id) === id && x.date_arrete === choix; });
     $('saisie-qui').textContent = c ? '— ' + c.nom : '';
-    prerempliSaisie(a);
+    prerempliSaisie(auto ? null : a);
     var el = $('sb');
     if (!c) { el.innerHTML = '<p class="vide">Aucun commercial dans l\'équipe.</p>'; return; }
-    var vsa = realiseVsa(c, a ? P.parse(a.date_arrete).getMonth() + 1 : null);
     var sansObj = !o || (o.marge_embarque == null && o.marge_new_business == null && o.marge_annuelle == null);
-    if (sansObj && !a) { el.innerHTML = '<p class="vide">Pas d\'objectif ni d\'arrêté ' + etat.annee + ' pour ' + esc(c.nom) + '.</p>' + blocVsa(c, vsa, null); return; }
+    if (sansObj && !a) { el.innerHTML = '<p class="vide">Pas d\'objectif ni de production ' + etat.annee + ' pour ' + esc(c.nom) + '.</p>'; return; }
     o = o || {};
-    if (!a) { el.innerHTML = '<p class="vide">Pas encore d\'arrêté pour ' + esc(c.nom) + ' : créez-le depuis VSA ci-dessous ou ouvrez « Saisir un arrêté ».</p>' + blocVsa(c, vsa, null); return; }
+    if (!a) { el.innerHTML = '<p class="vide">Aucune production ' + etat.annee + ' au nom de ' + esc(c.nom) + ' dans le BP. Importez la production mensuelle, ou ouvrez « Saisir un arrêté ».</p>'; return; }
 
     var oe = Number(o.marge_embarque) || 0, on = Number(o.marge_new_business) || 0, ot = (oe + on) || Number(o.marge_annuelle) || 0;
     var re = Number(a.realise_embarque) || 0, rn = Number(a.realise_newbiz) || 0, rt = re + rn;
@@ -125,53 +128,92 @@
         Object.keys(a.detail.totaux || {}).map(function (t) { var x = a.detail.totaux[t]; return '<tr class="total"><td>' + esc(t) + '</td>' + cols.slice(1).map(function (k) { return '<td>' + cell(k, x[k]) + '</td>'; }).join('') + '</tr>'; }).join('') +
         '</tbody></table></div>' + (a.detail.titre ? '<p class="source">' + esc(a.detail.titre) + '</p>' : '');
     }
-    el.innerHTML = html + blocVsa(c, vsa, a);
+    el.innerHTML = html + (auto ? detailMensuel(c, Number(choix.slice(5))) : '');
   }
 
-  // Réalisé d'après l'export « Rentabilité des contrats » : portefeuille propre du commercial (sans son équipe pour un directeur d'agence).
-  function realiseVsa(c, jusqua) {
-    var k = cleNom(c.nom), l = (etat.realise || []).filter(function (x) { return cleNom(x.commercial) === k; });
-    if (!l.length) return null;
-    var dm = Math.max.apply(null, (etat.realise || []).map(function (x) { return x.mois; }));
-    if (jusqua && jusqua < dm) { dm = jusqua; l = l.filter(function (x) { return x.mois <= dm; }); }
-    var r = { mois: dm, embarque: { ca: 0, marge: 0 }, new_business: { ca: 0, marge: 0 } };
-    l.forEach(function (x) { var t = r[x.categorie]; t.ca += Number(x.ca_production) || 0; t.marge += Number(x.marge_production) || 0; });
+  // ======================= Réalisé automatique (BP) =======================
+  // Portefeuille propre du commercial dans le BP : production VSA, achats rattachés et RFA, après reports et exclusions.
+  function realise(c, jusqua) {
+    var k = cleNom(c.nom), r = { embarque: { ca: 0, marge: 0 }, new_business: { ca: 0, marge: 0 }, mois: {} };
+    etat.bp.forEach(function (x) {
+      if (x.cle !== k || x.mois > jusqua) return;
+      r[x.categorie].ca += x.ca; r[x.categorie].marge += x.marge;
+      var m = r.mois[x.mois] = r.mois[x.mois] || { embarque: 0, new_business: 0 };
+      m[x.categorie] += x.marge;
+    });
+    r.vide = !etat.bp.some(function (x) { return x.cle === k; });
     return r;
   }
-  function dernierMois() { return Math.max.apply(null, (etat.realise || []).map(function (x) { return x.mois; }).concat([1])); }
-  function blocVsa(c, v, a) {
-    if (!v) return (etat.realise || []).length ? '<p class="source">Aucun contrat au nom de ' + esc(c.nom) + ' dans la rentabilité VSA importée.</p>' : '<p class="source">Importez la « Rentabilité des contrats » dans Imports VSA pour comparer avec le réalisé VSA.</p>';
-    var NOMS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-    var ecart = function (x, y) { if (y == null) return ''; var d = x - y; return Math.abs(d) < 1 ? '<span class="ok">=</span>' : '<span class="' + (d > 0 ? 'ok' : 'alerte') + '">' + (d > 0 ? '+' : '') + eur(d) + '</span>'; };
-    var re = a ? num(a.realise_embarque) : null, rn = a ? num(a.realise_newbiz) : null;
-    var ligne = function (lib, t, f) { return '<tr><td>' + lib + '</td><td>' + eur(t.ca) + '</td><td>' + eur(t.marge) + '</td><td>' + pc2(t.ca ? t.marge / t.ca : null) + '</td><td>' + (f != null ? eur(f) : '—') + '</td><td>' + ecart(t.marge, f) + '</td></tr>'; };
-    var tot = { ca: v.embarque.ca + v.new_business.ca, marge: v.embarque.marge + v.new_business.marge };
-    return '<h3 style="margin: 8px 0 0">Réalisé VSA — janvier à ' + NOMS[v.mois - 1] + ' ' + etat.annee + '</h3>' +
-      '<div class="tableau"><table><thead><tr><th>Contrats ' + esc(c.nom) + '</th><th>CA production</th><th>Marge production</th><th>% marge</th><th>Réalisé de l\'arrêté</th><th>Écart</th></tr></thead><tbody>' +
-      ligne('Embarqué (affaires avant ' + etat.annee + ')', v.embarque, re) + ligne('New business (affaires ' + etat.annee + ')', v.new_business, rn) +
-      '<tr class="total"><td>Total</td><td>' + eur(tot.ca) + '</td><td>' + eur(tot.marge) + '</td><td>' + pc2(tot.ca ? tot.marge / tot.ca : null) + '</td><td>' + (a ? eur((re || 0) + (rn || 0)) : '—') + '</td><td>' + (a ? ecart(tot.marge, (re || 0) + (rn || 0)) : '') + '</td></tr></tbody></table></div>' +
-      '<div class="actions" style="justify-content: space-between"><p class="source" style="margin: 0">Portefeuille propre de ' + esc(c.nom) + (c.profil === 'directeur_agence' ? ', sans les commerciaux de son agence' : '') + '. Le réalisé de l\'arrêté vient de sa fiche (même date si possible).</p>' +
-      '<button type="button" class="bouton secondaire" id="arrete-vsa" data-mois="' + dernierMois() + '">Créer l\'arrêté fin ' + NOMS[dernierMois() - 1] + ' depuis VSA</button></div>';
+  // Projection 12 mois : réalisé à date + rythme moyen des 3 derniers mois sur les mois restants.
+  function projection(r, cat, mois) {
+    var n = 0, s = 0;
+    for (var m = Math.max(1, mois - 2); m <= mois; m++) { s += (r.mois[m] || {})[cat] || 0; n++; }
+    return r[cat].marge + (n ? s / n : 0) * (12 - mois);
+  }
+  function arreteAuto(c, mois) {
+    var r = realise(c, mois);
+    if (r.vide) return null;
+    var o = etat.objectifs[c.hubspot_owner_id] || {}, av = Number(o.avance_mensuelle) || 0;
+    return { date_arrete: P.iso(new Date(etat.annee, mois, 0)), perimetre: 'BP : production, achats et RFA', source: 'calculé automatiquement',
+      realise_embarque: r.embarque.marge, realise_newbiz: r.new_business.marge,
+      proj_embarque: projection(r, 'embarque', mois), proj_newbiz: projection(r, 'new_business', mois),
+      ca_prod_embarque: r.embarque.ca, ca_prod_newbiz: r.new_business.ca,
+      taux_marge_embarque: r.embarque.ca ? r.embarque.marge / r.embarque.ca : null, taux_marge_newbiz: r.new_business.ca ? r.new_business.marge / r.new_business.ca : null,
+      montant_avance: av * mois, montant_verse_estime: av * 12 };
+  }
+  function detailMensuel(c, mois) {
+    var r = realise(c, mois), ce = 0, cn = 0, h = '';
+    for (var m = 1; m <= mois; m++) {
+      var x = r.mois[m] || { embarque: 0, new_business: 0 };
+      ce += x.embarque; cn += x.new_business;
+      h += '<tr><td>' + MOIS[m - 1] + '</td><td>' + eur(x.embarque) + '</td><td>' + eur(x.new_business) + '</td><td>' + eur(x.embarque + x.new_business) + '</td><td>' + eur(ce + cn) + '</td></tr>';
+    }
+    return '<h3 style="margin: 8px 0 0">Marge mois par mois</h3><div class="tableau"><table><thead><tr><th>Mois de production</th><th>Embarqué</th><th>New business</th><th>Total du mois</th><th>Cumul</th></tr></thead><tbody>' + h + '</tbody></table></div>' +
+      '<p class="source">Réalisé calculé depuis le BP : portefeuille propre de ' + esc(c.nom) + (c.profil === 'directeur_agence' ? ' (sans les autres commerciaux de son agence)' : '') +
+      ', marge de production moins les achats rattachés et les RFA, après les reports d\'affaires. Projection 12 mois : réalisé à date plus le rythme moyen des trois derniers mois sur les mois restants. Avancé à date : avance mensuelle × mois écoulés.</p>';
   }
 
-  async function arreteDepuisVsa(b) {
-    var id = Number($('sb-com').value), c = etat.commerciaux.find(function (x) { return x.hubspot_owner_id === id; }), v = c && realiseVsa(c, Number(b.dataset.mois)), st = $('st-obj');
-    if (!v) return;
-    var m = Number(b.dataset.mois), fin = new Date(etat.annee, m, 0), date = P.iso(fin);
-    var prec = etat.arretes.filter(function (x) { return x.hubspot_owner_id === id; })[0] || {};
-    var l = { hubspot_owner_id: id, annee: etat.annee, date_arrete: date, perimetre: 'contrats du commercial (VSA)', source: 'import Rentabilité des contrats',
-      realise_embarque: Math.round(v.embarque.marge), realise_newbiz: Math.round(v.new_business.marge),
-      ca_prod_embarque: Math.round(v.embarque.ca), ca_prod_newbiz: Math.round(v.new_business.ca),
-      taux_marge_embarque: v.embarque.ca ? v.embarque.marge / v.embarque.ca : null, taux_marge_newbiz: v.new_business.ca ? v.new_business.marge / v.new_business.ca : null,
-      proj_embarque: prec.proj_embarque != null ? prec.proj_embarque : null, proj_newbiz: prec.proj_newbiz != null ? prec.proj_newbiz : null,
-      montant_avance: prec.montant_avance != null ? prec.montant_avance : null, montant_verse_estime: prec.montant_verse_estime != null ? prec.montant_verse_estime : null, maj_le: new Date().toISOString() };
-    if (etat.arretes.some(function (x) { return x.hubspot_owner_id === id && x.date_arrete === date && !/VSA|Rentabilit/.test(x.source || '') }) && b.dataset.confirme !== '1') {
-      b.dataset.confirme = '1'; b.textContent = 'Remplacer l\'arrêté du ' + fin.toLocaleDateString('fr-FR') + ' ?'; return;
+  // Rémunération variable d'un commercial pour un arrêté donné.
+  function variable(o, a, mois) {
+    o = o || {};
+    var oe = Number(o.marge_embarque) || 0, on = Number(o.marge_new_business) || 0, ot = (oe + on) || Number(o.marge_annuelle) || 0;
+    var re = Number(a.realise_embarque) || 0, rn = Number(a.realise_newbiz) || 0, pe = Number(a.proj_embarque) || 0, pn = Number(a.proj_newbiz) || 0;
+    var v = { ot: ot, rt: re + rn, pt: pe + pn, du: null, est: null };
+    if (o.mode_remuneration === 'commission') {
+      var te = num(o.taux_commission_embarque), tn = num(o.taux_commission_newbiz);
+      if (te != null || tn != null) { v.du = re * (te || 0) + rn * (tn || 0); v.est = pe * (te || 0) + pn * (tn || 0); }
+    } else {
+      var prime = Number(o.prime_annuelle) || 0;
+      if (ot && prime) { v.du = prime * (o.calcul_prime === 'temporis' ? mois / 12 : 1) * v.rt / ot; v.est = prime * v.pt / ot; }
     }
-    var r = await db.from('suivi_budget').upsert(l, { onConflict: 'hubspot_owner_id,annee,date_arrete' });
-    if (r.error) { P.setStatus(st, P.errText(r.error), 'error'); return; }
-    P.setStatus(st, 'Arrêté du ' + fin.toLocaleDateString('fr-FR') + ' créé depuis VSA pour ' + c.nom + (prec.date_arrete ? ' (projection et avances reprises de l\'arrêté précédent).' : '.'), 'ok');
-    await charger(); $('sb-com').value = String(id); listeDates(); $('sb-date').value = date; suiviBudget();
+    v.avance = Number(a.montant_avance) || 0;
+    return v;
+  }
+
+  // Vue d'équipe : atteinte de chaque commercial au dernier mois produit.
+  function vueEquipe() {
+    var el = $('vue-equipe'), m = etat.moisBp;
+    if (!m) { el.innerHTML = '<p class="vide">Importez la production mensuelle VSA pour calculer le réalisé.</p>'; return; }
+    $('vue-mois').textContent = 'fin ' + MOIS[m - 1] + ' ' + etat.annee;
+    var tot = { ot: 0, re: 0, rn: 0, pt: 0, du: 0, av: 0, rObj: 0, pObj: 0 };
+    var lignes = equipe().map(function (c) {
+      var o = etat.objectifs[c.hubspot_owner_id], a = arreteAuto(c, m) || { realise_embarque: 0, realise_newbiz: 0, proj_embarque: 0, proj_newbiz: 0, montant_avance: (Number((o || {}).avance_mensuelle) || 0) * m };
+      var v = variable(o, a, m);
+      return { c: c, o: o, a: a, v: v };
+    }).sort(function (x, y) { return y.v.rt - x.v.rt; });
+    var html = '<div class="tableau"><table><thead><tr><th>Commercial</th><th>Objectif</th><th>Réalisé embarqué</th><th>Réalisé new business</th><th>Réalisé total</th><th>Atteinte</th><th>Projection 12 mois</th><th>Proj. %</th><th>Variable dû à date</th><th>Avancé à date</th><th>Solde</th></tr></thead><tbody>' +
+      lignes.map(function (x) {
+        var v = x.v, solde = v.du == null ? null : v.du - v.avance, pr = v.ot ? v.pt / v.ot : null, seuil = x.o && x.o.seuil_atteinte != null ? Number(x.o.seuil_atteinte) : 0.7;
+        if (v.ot) { tot.rObj += v.rt; tot.pObj += v.pt; }
+        tot.ot += v.ot; tot.re += Number(x.a.realise_embarque) || 0; tot.rn += Number(x.a.realise_newbiz) || 0; tot.pt += v.pt; tot.du += v.du || 0; tot.av += v.avance;
+        return '<tr><td><button type="button" class="lien" data-voir="' + x.c.hubspot_owner_id + '">' + esc(x.c.nom) + '</button>' + (x.c.profil === 'directeur_agence' ? ' <span class="etiquette">directeur</span>' : '') + '</td>' +
+          '<td>' + (v.ot ? eur(v.ot) : '—') + '</td><td>' + eur(x.a.realise_embarque) + '</td><td>' + eur(x.a.realise_newbiz) + '</td><td><strong>' + eur(v.rt) + '</strong></td>' +
+          '<td>' + pc(v.rt, v.ot) + '</td><td>' + eur(v.pt) + '</td><td>' + (pr == null ? '—' : '<span class="' + (x.o && x.o.mode_remuneration !== 'commission' && pr < seuil ? 'alerte' : 'ok') + '">' + Math.round(pr * 100) + ' %</span>') + '</td>' +
+          '<td>' + (v.du == null ? '—' : eur(v.du)) + '</td><td>' + eur(v.avance) + '</td><td>' + (solde == null ? '—' : '<span class="' + (solde >= 0 ? '' : 'alerte') + '">' + eur(solde) + '</span>') + '</td></tr>';
+      }).join('') +
+      '<tr class="total"><td>Équipe</td><td>' + eur(tot.ot) + '</td><td>' + eur(tot.re) + '</td><td>' + eur(tot.rn) + '</td><td>' + eur(tot.re + tot.rn) + '</td><td>' + pc(tot.rObj, tot.ot) + '</td><td>' + eur(tot.pt) + '</td><td>' + pc(tot.pObj, tot.ot) + '</td><td>' + eur(tot.du) + '</td><td>' + eur(tot.av) + '</td><td>' + eur(tot.du - tot.av) + '</td></tr>' +
+      '</tbody></table></div><p class="source">Réalisé = marge du portefeuille propre de chaque commercial dans le BP (production, achats rattachés, RFA, reports d\'affaires), embarqué = affaires antérieures à ' + etat.annee + '. Proj. % en rouge : sous le seuil d\'atteinte de la prime. Atteinte de l\'équipe : calculée sur les seuls commerciaux qui ont un objectif. Cliquez sur un nom pour le détail.</p>';
+    el.innerHTML = html;
   }
 
   function prerempliSaisie(a) {
@@ -295,7 +337,7 @@
 
   async function action(e) {
     var b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'arrete-vsa') { arreteDepuisVsa(b); return; }
+    if (b.dataset.voir) { $('sb-com').value = b.dataset.voir; listeDates(); $('sb').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     var id, c, r, st = $('st-obj'), maintenant = new Date().toISOString();
     if (b.dataset.retirer) {
       id = Number(b.dataset.retirer); c = etat.commerciaux.find(function (x) { return x.hubspot_owner_id === id; });

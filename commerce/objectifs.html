@@ -7,8 +7,8 @@
 <title>Objectifs et primes — Commerce — Portail du siège</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/css/portail.css?v=34">
-<link rel="stylesheet" href="../assets/css/pilotage.css?v=34">
+<link rel="stylesheet" href="../assets/css/portail.css?v=35">
+<link rel="stylesheet" href="../assets/css/pilotage.css?v=35">
 </head>
 <body data-racine="../">
 <div class="app">
@@ -19,6 +19,12 @@
       <div class="actions">
         <label>Année<select id="annee"></select></label>
       </div>
+    </div>
+
+    <!-- ============ Vue d'équipe ============ -->
+    <div class="carte">
+      <div class="ligne-titre"><h2>Atteinte de l'équipe</h2><span class="muted small" id="vue-mois"></span></div>
+      <div id="vue-equipe"><p class="muted">Chargement…</p></div>
     </div>
 
     <!-- ============ Suivi budget d'un commercial ============ -->
@@ -34,7 +40,7 @@
     </div>
 
     <details class="carte" id="bloc-saisie">
-      <summary><h2 style="display: inline">Saisir un arrêté <span class="muted small" id="saisie-qui"></span></h2></summary>
+      <summary><h2 style="display: inline">Saisir un arrêté manuel (facultatif) <span class="muted small" id="saisie-qui"></span></h2></summary>
       <form id="form-arrete" novalidate>
         <div class="champs">
           <label>Arrêté au<input type="date" name="date_arrete" required></label>
@@ -102,8 +108,8 @@
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="../assets/js/config.js?v=34"></script>
-<script src="../assets/js/portail.js?v=34"></script>
-<script src="../assets/js/objectifs.js?v=34"></script>
+<script src="../assets/js/config.js?v=35"></script>
+<script src="../assets/js/portail.js?v=35"></script>
+<script src="../assets/js/objectifs.js?v=35"></script>
 </body>
 </html>
