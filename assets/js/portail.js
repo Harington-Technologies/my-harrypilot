@@ -77,6 +77,7 @@
       { nom: "Reporting de l'équipe", href: 'commerce/equipe.html', manager: true },
       { nom: 'Objectifs et primes', href: 'commerce/objectifs.html', admin: true },
       { nom: 'BP', href: 'commerce/bp.html', admin: true },
+      { nom: 'Bilan', href: 'commerce/bilan.html', admin: true },
       { nom: 'Agences', href: 'commerce/agences.html', admin: true },
       { nom: 'RFA', href: 'commerce/rfa.html', admin: true }
     ] },
