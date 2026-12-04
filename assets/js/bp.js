@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   var MC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  var etat = { annee: new Date().getFullYear(), agence: '', agences: [], membres: [], parAffaire: {}, com: '', du: 1, au: 12, min: 1, max: 12, lignes: [], ouvertes: {}, filtre: '' };
+  var etat = { annee: new Date().getFullYear(), agence: '', client: '', agences: [], membres: [], parAffaire: {}, com: '', du: 1, au: 12, min: 1, max: 12, lignes: [], ouvertes: {}, filtre: '' };
 
   function cle(nom) { return String(nom || 'Sans commercial').toUpperCase().replace(/\s+/g, ' ').trim(); }
   // Rattachement d'un commercial VSA (« PALSON CEDRIC ») à une agence (« Cédric Palson ») : tous les mots du nom saisi doivent s'y retrouver.
@@ -63,6 +63,14 @@
     var cles = Object.keys(noms).sort();
     if (etat.com && !noms[etat.com]) etat.com = '';
     $('com').innerHTML = '<option value="">Tous les commerciaux</option>' + cles.map(function (k) { return '<option value="' + esc(k) + '"' + (k === etat.com ? ' selected' : '') + '>' + esc(noms[k]) + '</option>'; }).join('');
+    listeClients();
+  }
+  function listeClients() {
+    var cl = {};
+    etat.lignes.filter(function (l) { return dansAgence(l) && (!etat.com || l.cle === etat.com); }).forEach(function (l) { if (l.client) cl[l.client] = 1; });
+    var noms = Object.keys(cl).sort(function (a, b) { return a.localeCompare(b, 'fr'); });
+    if (etat.client && !cl[etat.client]) etat.client = '';
+    $('client').innerHTML = '<option value="">Tous les clients</option>' + noms.map(function (n) { return '<option value="' + esc(n) + '"' + (n === etat.client ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
   }
 
   function periodeListes() {
@@ -84,7 +92,7 @@
   function grouper(l, f) { var g = {}; l.forEach(function (x) { var k = f(x); (g[k] = g[k] || []).push(x); }); return g; }
 
   function afficher() {
-    var base = etat.lignes.filter(function (l) { return dansAgence(l) && (!etat.com || l.cle === etat.com); });
+    var base = etat.lignes.filter(function (l) { return dansAgence(l) && (!etat.com || l.cle === etat.com) && (!etat.client || l.client === etat.client); });
     var lignes = base.filter(function (l) { return l.mois >= etat.du && l.mois <= etat.au; });
     if (!etat.lignes.length) {
       $('contenu').innerHTML = '<div class="carte"><p class="vide">Aucune donnée de production pour ' + etat.annee + '. Importez dans la rubrique Imports la « Production mensuelle » de VSA, puis la « Liste des factures fournisseurs » et la « Liste des affaires ».</p>' +
@@ -211,7 +219,7 @@
       b.addEventListener('click', function () { var k = b.dataset.aff; etat.ouvertes[k] = !etat.ouvertes[k]; afficher(); var n = document.querySelector('[data-aff="' + CSS.escape(k) + '"]'); if (n) n.focus(); });
     });
     document.querySelectorAll('[data-agence]').forEach(function (b) { b.addEventListener('click', function () { etat.agence = b.dataset.agence; $('agence').value = etat.agence; etat.com = ''; listeCommerciaux(); afficher(); }); });
-    document.querySelectorAll('[data-com]').forEach(function (b) { b.addEventListener('click', function () { etat.com = b.dataset.com; $('com').value = etat.com; afficher(); window.scrollTo(0, 0); }); });
+    document.querySelectorAll('[data-com]').forEach(function (b) { b.addEventListener('click', function () { etat.com = b.dataset.com; $('com').value = etat.com; listeClients(); afficher(); window.scrollTo(0, 0); }); });
     document.querySelectorAll('[data-mois]').forEach(function (g) { g.addEventListener('click', function () { var m = Number(g.dataset.mois); if (etat.du === m && etat.au === m) { etat.du = etat.min; etat.au = etat.max; } else { etat.du = etat.au = m; } periodeListes(); afficher(); }); });
     var f = $('filtre');
     if (f) f.addEventListener('input', function () { etat.filtre = f.value; var pos = f.selectionStart; afficher(); var n = $('filtre'); n.focus(); n.setSelectionRange(pos, pos); });
@@ -227,7 +235,8 @@
     for (var y = an - 1; y <= an + 1; y++) sel.insertAdjacentHTML('beforeend', '<option' + (y === an ? ' selected' : '') + '>' + y + '</option>');
     sel.addEventListener('change', function () { etat.annee = Number(sel.value); etat.ouvertes = {}; charger(); });
     $('agence').addEventListener('change', function () { etat.agence = $('agence').value; etat.com = ''; etat.ouvertes = {}; listeCommerciaux(); afficher(); });
-    $('com').addEventListener('change', function () { etat.com = $('com').value; etat.ouvertes = {}; afficher(); });
+    $('client').addEventListener('change', function () { etat.client = $('client').value; etat.ouvertes = {}; afficher(); });
+    $('com').addEventListener('change', function () { etat.com = $('com').value; listeClients(); etat.ouvertes = {}; afficher(); });
     $('du').addEventListener('change', function () { etat.du = Number($('du').value); if (etat.au < etat.du) etat.au = etat.du; periodeListes(); afficher(); });
     $('au').addEventListener('change', function () { etat.au = Number($('au').value); if (etat.du > etat.au) etat.du = etat.au; periodeListes(); afficher(); });
     await charger();

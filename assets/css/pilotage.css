@@ -65,3 +65,4 @@ ul.membres { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-d
 ul.membres button.lien { font-size: 12px; font-weight: 400; margin-left: 6px; }
 form.en-ligne { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .graphe text.dans-barre { fill: #fff; font-size: 10px; font-weight: 600; }
+#client { max-width: 240px; }
