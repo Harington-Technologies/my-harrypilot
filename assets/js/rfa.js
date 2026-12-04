@@ -3,7 +3,7 @@
   'use strict';
   var P = window.PORTAIL, db = P.db, esc = P.esc, eur = P.eur;
   var $ = function (id) { return document.getElementById(id); };
-  var etat = { annee: new Date().getFullYear(), clients: [], taux: {}, paliers: {}, ouvert: '', filtre: '' };
+  var etat = { ajout: false, annee: new Date().getFullYear(), clients: [], taux: {}, paliers: {}, ouvert: '', filtre: '' };
 
   function bareme(k) {
     if (etat.paliers[k] && etat.paliers[k].length) return etat.paliers[k];
@@ -45,7 +45,7 @@
       '<div class="tuile"><span class="nom">Clients avec RFA</span><span class="valeur">' + avec.length + '</span><span class="cible">sur ' + etat.tous.length + ' clients produits en ' + etat.annee + '</span></div>' +
       '<div class="tuile"><span class="nom">CA concerné</span><span class="valeur">' + eur(totCa) + '</span><span class="cible">production de l\'année à date</span></div>' +
       '<div class="tuile"><span class="nom">RFA à date</span><span class="valeur">' + eur(totRfa) + '</span><span class="cible">déduite de la marge du BP</span></div></div>';
-    html += '<div class="carte"><div class="ligne-titre"><h2>Taux par client — ' + etat.annee + '</h2><label class="en-ligne">Rechercher<input type="search" id="filtre" value="' + esc(etat.filtre) + '" placeholder="Client…"></label></div>' +
+    html += '<div class="carte"><div class="ligne-titre"><h2>Clients avec RFA — ' + etat.annee + '</h2><button type="button" class="bouton" id="ouvrir-ajout">+ Ajouter un client</button><label class="en-ligne">Rechercher<input type="search" id="filtre" value="' + esc(etat.filtre) + '" placeholder="Client…"></label></div>' +
       '<div class="tableau"><table><thead><tr><th>Client</th><th>CA ' + etat.annee + ' à date</th><th>Taux ou barème</th><th>RFA à date</th><th>Commentaire</th><th></th></tr></thead><tbody>' +
       etat.clients.filter(function (c) { return !f || c.nom.toLowerCase().indexOf(f) >= 0; }).map(function (c) {
         var x = etat.taux[c.k], tx = x ? Number(x.taux) : null, pal = etat.paliers[c.k], m = montant(c.k, c.ca);
@@ -64,11 +64,12 @@
             '</tbody></table><div class="actions"><button type="button" class="bouton secondaire" data-plus>Ajouter une tranche</button><button class="bouton">Enregistrer le barème</button><button type="button" class="bouton secondaire" data-fermer>Fermer</button></div></form></td></tr>';
         }
         return ligne;
-      }).join('') + '</tbody></table></div></div>' +
-      '<div class="carte"><h2>Ajouter un client</h2><form class="en-ligne" id="ajout"><label>Client<input name="client" list="clients-vsa" required placeholder="Nom du client dans VSA" style="width: 320px"></label>' +
+      }).join('') + (etat.clients.length ? '' : '<tr><td colspan="6" class="muted">Aucun client avec RFA pour ' + etat.annee + '.</td></tr>') + '</tbody></table></div></div>' +
+      (etat.ajout ? '<div class="carte" id="carte-ajout"><h2>Ajouter un client</h2><form class="en-ligne" id="ajout"><label>Client<input name="client" list="clients-vsa" required placeholder="Nom du client dans VSA" style="width: 320px"></label>' +
       '<datalist id="clients-vsa">' + etat.tous.filter(function (n) { return !etat.taux[cle(n)] && !etat.paliers[cle(n)]; }).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
-      '<label>Taux (%)<input name="taux" type="number" min="0" max="100" step="0.1" style="width: 90px" placeholder="ex. 2"></label><button class="bouton">Ajouter</button></form>' +
-      '<p class="small muted">Laissez le taux vide puis cliquez sur « barème » dans la liste pour saisir des tranches.</p></div>' +
+      '<label>Taux (%)<input name="taux" type="number" min="0" max="100" step="0.1" style="width: 90px" placeholder="ex. 2"></label><button class="bouton">Ajouter</button>' +
+      '<button type="button" class="bouton secondaire" id="annuler-ajout">Annuler</button></form>' +
+      '<p class="small muted">Laissez le taux vide pour saisir un barème par tranches.</p></div>' : '') +
       '<p class="source">La RFA est calculée sur le CA produit cumulé de l\'année (mois du CRA), avec un taux unique ou un barème progressif par tranches. Chaque mois, le BP déduit de la marge la RFA due sur le cumul moins celle déjà comptée, répartie sur les affaires du client au prorata de leur CA, au nom du commercial de l\'affaire. Le nom du client doit être écrit comme dans VSA.</p>';
     $('contenu').innerHTML = html;
     brancher();
@@ -116,6 +117,9 @@
         etat.ouvert = ''; await charger();
       });
     });
+    $('ouvrir-ajout').addEventListener('click', function () { etat.ajout = true; afficher(); var i = document.querySelector('#ajout [name=client]'); i.scrollIntoView({ block: 'center' }); i.focus(); });
+    if (!etat.ajout) { brancherFiltre(); return; }
+    $('annuler-ajout').addEventListener('click', function () { etat.ajout = false; afficher(); });
     $('ajout').addEventListener('submit', async function (e) {
       e.preventDefault();
       var nom = e.target.client.value.trim(), t = e.target.taux.value;
@@ -124,8 +128,12 @@
       var r = await db.from('rfa_clients').upsert({ annee: etat.annee, client: connu || nom, taux: t === '' ? 0 : Number(t), maj_le: new Date().toISOString() }, { onConflict: 'annee,client' });
       if (r.error) { bandeau(P.errText(r.error)); return; }
       if (t === '') etat.ouvert = cle(connu || nom);
+      etat.ajout = false;
       await charger();
     });
+    brancherFiltre();
+  }
+  function brancherFiltre() {
     var f = $('filtre');
     f.addEventListener('input', function () { etat.filtre = f.value; var p = f.selectionStart; afficher(); var n = $('filtre'); n.focus(); n.setSelectionRange(p, p); });
   }
