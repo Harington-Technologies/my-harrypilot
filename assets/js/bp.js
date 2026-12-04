@@ -86,7 +86,7 @@
     html += '<div class="carte"><div class="ligne-titre"><h2>Marge par mois de production</h2><span class="legende"><span><i style="background: var(--bleu)"></i>Embarqué</span><span><i style="background: var(--rose)"></i>New business</span></span></div>' + graphe(base) + '</div>';
     if (!etat.com) html += tableCommerciaux(lignes);
     html += tableAffaires(lignes);
-    html += '<p class="source">Source : VSA, production mensuelle (mois du CRA) et factures fournisseurs. Coût par jour : PRJ pour un salarié, prix d\'achat pour un sous-traitant, prix facturé par l\'entité pour les collaborateurs du groupe. Les affaires miroirs intragroupe (I01_…) sont écartées. Les achats ajoutent les charges externes rattachées à l\'affaire (régularisations, apports d\'affaires, achats). New business : affaire créée en ' + etat.annee + ' (hors affaires Mecalux recréées par projet).</p>';
+    html += '<p class="source">Source : VSA, production mensuelle (mois du CRA) et factures fournisseurs. Coût par jour : PRJ pour un salarié, prix d\'achat pour un sous-traitant, prix facturé par l\'entité pour les collaborateurs du groupe. Les affaires miroirs intragroupe (I01_…) et celles de l\'équipe ADV (Zakia Chafai, charges internes) sont écartées. Les achats ajoutent les charges externes rattachées à l\'affaire (régularisations, apports d\'affaires, achats). New business : affaire créée en ' + etat.annee + ' (hors affaires Mecalux recréées par projet).</p>';
     $('contenu').innerHTML = html;
     brancher();
   }
