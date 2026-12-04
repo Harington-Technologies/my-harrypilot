@@ -74,7 +74,14 @@
     etat.lignes.filter(function (l) { return dansAgence(l) && (!etat.com || l.cle === etat.com); }).forEach(function (l) { if (l.client) cl[l.client] = 1; });
     var noms = Object.keys(cl).sort(function (a, b) { return a.localeCompare(b, 'fr'); });
     if (etat.client && !cl[etat.client]) etat.client = '';
-    $('client').innerHTML = '<option value="">Tous les clients</option>' + noms.map(function (n) { return '<option value="' + esc(n) + '"' + (n === etat.client ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+    etat.clients = noms;
+    $('client').innerHTML = optionsClients();
+  }
+  function optionsClients() {
+    return '<option value="">Tous les clients</option>' + (etat.clients || []).map(function (n) { return '<option value="' + esc(n) + '"' + (n === etat.client ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+  }
+  function optionsMode() {
+    return [['', 'Régie et forfait'], ['REGIE', 'Régie'], ['FORFAIT', 'Forfait']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === etat.mode ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
   }
 
   function periodeListes() {
@@ -213,7 +220,8 @@
     }).join('');
     return '<div class="carte"><div class="ligne-titre"><h2>Affaires' + ' — ' + libellePeriode() + ' <span class="muted small">' + n0(aff.length) + '</span></h2>' +
       '<label class="en-ligne">Rechercher<input type="search" id="filtre" value="' + esc(etat.filtre) + '" placeholder="Affaire, client, collaborateur…"></label></div>' +
-      '<div class="actions"><button type="button" class="bouton secondaire" id="tout-ouvrir">Tout déplier</button><button type="button" class="bouton secondaire" id="tout-fermer">Tout replier</button></div>' +
+      '<div class="actions filtres-affaires"><label>Client<select id="client-aff">' + optionsClients() + '</select></label><label>Mode<select id="mode-aff">' + optionsMode() + '</select></label>' +
+      '<button type="button" class="bouton secondaire" id="tout-ouvrir">Tout déplier</button><button type="button" class="bouton secondaire" id="tout-fermer">Tout replier</button></div>' +
       '<div class="tableau"><table class="bp"><thead><tr><th>Affaire / collaborateur</th><th>Jours</th><th>PV / jour</th><th>Coût / jour</th><th>Marge / jour</th><th>CA</th><th>Coût</th><th>Marge</th><th>%</th></tr></thead><tbody>' +
       (corps || '<tr><td colspan="9" class="muted">Aucune affaire.</td></tr>') + '</tbody></table></div></div>';
   }
@@ -227,6 +235,9 @@
     document.querySelectorAll('[data-mois]').forEach(function (g) { g.addEventListener('click', function () { var m = Number(g.dataset.mois); if (etat.du === m && etat.au === m) { etat.du = etat.min; etat.au = etat.max; } else { etat.du = etat.au = m; } periodeListes(); afficher(); }); });
     var f = $('filtre');
     if (f) f.addEventListener('input', function () { etat.filtre = f.value; var pos = f.selectionStart; afficher(); var n = $('filtre'); n.focus(); n.setSelectionRange(pos, pos); });
+    var ca = $('client-aff'), mo = $('mode-aff');
+    if (ca) ca.addEventListener('change', function () { etat.client = ca.value; $('client').value = etat.client; etat.ouvertes = {}; afficher(); });
+    if (mo) mo.addEventListener('change', function () { etat.mode = mo.value; $('mode').value = etat.mode; etat.ouvertes = {}; afficher(); });
     var o = $('tout-ouvrir'), c = $('tout-fermer');
     if (o) o.addEventListener('click', function () { document.querySelectorAll('[data-aff]').forEach(function (b) { etat.ouvertes[b.dataset.aff] = true; }); afficher(); });
     if (c) c.addEventListener('click', function () { etat.ouvertes = {}; afficher(); });
