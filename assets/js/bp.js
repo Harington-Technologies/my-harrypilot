@@ -116,6 +116,7 @@
   }
 
   // Barres empilées embarqué / new business par mois.
+  function k(v) { return Math.round(v / 1000) + ' k'; }
   function graphe(l) {
     var g = grouper(l, function (x) { return x.mois; }), ms = [];
     for (var m = 1; m <= 12; m++) { var x = g[m] || []; ms.push({ m: m, emb: somme(x.filter(function (y) { return y.cat === 'emb'; })).marge, nb: somme(x.filter(function (y) { return y.cat === 'nb'; })).marge }); }
@@ -128,6 +129,8 @@
       svg += '<g data-mois="' + x.m + '" style="cursor: pointer"><title>' + MOIS[i] + ' : embarqué ' + eur(x.emb) + ', new business ' + eur(x.nb) + '</title>' +
         '<rect x="' + xx + '" y="' + (bas - he) + '" width="' + w + '" height="' + he + '" fill="var(--bleu)"' + sel + '></rect>' +
         '<rect x="' + xx + '" y="' + (bas - he - hn) + '" width="' + w + '" height="' + hn + '" fill="var(--rose)"' + sel + '></rect>' +
+        (he >= 14 ? '<text class="dans-barre" x="' + (xx + w / 2) + '" y="' + (bas - he / 2 + 4) + '" text-anchor="middle"' + sel + '>' + k(x.emb) + '</text>' : '') +
+        (hn >= 14 ? '<text class="dans-barre" x="' + (xx + w / 2) + '" y="' + (bas - he - hn / 2 + 4) + '" text-anchor="middle"' + sel + '>' + k(x.nb) + '</text>' : '') +
         (x.emb + x.nb ? '<text x="' + (xx + w / 2) + '" y="' + (bas - he - hn - 5) + '" text-anchor="middle">' + Math.round((x.emb + x.nb) / 1000) + ' k</text>' : '') +
         '<text x="' + (xx + w / 2) + '" y="' + (bas + 18) + '" text-anchor="middle">' + MC[i] + '</text><rect x="' + i * larg + '" y="0" width="' + larg + '" height="' + H + '" fill="transparent"></rect></g>';
     });

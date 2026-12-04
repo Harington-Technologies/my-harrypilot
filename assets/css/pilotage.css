@@ -64,3 +64,4 @@ button.deplier[aria-expanded="true"] .chevron-t { transform: rotate(45deg); }
 ul.membres { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 6px; }
 ul.membres button.lien { font-size: 12px; font-weight: 400; margin-left: 6px; }
 form.en-ligne { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.graphe text.dans-barre { fill: #fff; font-size: 10px; font-weight: 600; }
