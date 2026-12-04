@@ -72,3 +72,6 @@ form.en-ligne { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap;
 table.bp tr.groupe td { background: var(--fond); font-weight: 600; border-top: 2px solid var(--bord); padding-top: 12px; padding-bottom: 12px; }
 .filtres-affaires select { max-width: 200px; }
 .legende i.tiret { width: 14px; height: 0; border-top: 2px dashed var(--texte-2); background: none !important; }
+form.bareme table { width: auto; min-width: 0; }
+form.bareme td, form.bareme th { padding: 6px 12px 6px 0; }
+[data-bareme] { white-space: normal; text-align: left; }

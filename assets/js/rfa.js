@@ -3,8 +3,19 @@
   'use strict';
   var P = window.PORTAIL, db = P.db, esc = P.esc, eur = P.eur;
   var $ = function (id) { return document.getElementById(id); };
-  var etat = { annee: new Date().getFullYear(), clients: [], taux: {}, filtre: '' };
+  var etat = { annee: new Date().getFullYear(), clients: [], taux: {}, paliers: {}, ouvert: '', filtre: '' };
 
+  function bareme(k) {
+    if (etat.paliers[k] && etat.paliers[k].length) return etat.paliers[k];
+    return etat.taux[k] ? [{ de: 0, taux: Number(etat.taux[k].taux) }] : [];
+  }
+  function aRfa(k) { return bareme(k).some(function (p) { return p.taux > 0; }); }
+  // RFA progressive : chaque tranche de CA est remisée à son taux.
+  function montant(k, ca) {
+    var b = bareme(k), total = 0;
+    b.forEach(function (p, i) { var haut = i + 1 < b.length ? b[i + 1].de : Infinity; total += p.taux / 100 * Math.max(0, Math.min(ca, haut) - p.de); });
+    return total;
+  }
   function cle(c) { return String(c || '').trim().toUpperCase(); }
 
   async function charger() {
@@ -17,32 +28,45 @@
       if (!r.data || r.data.length < pas) break;
     }
     var t = await db.from('rfa_clients').select('*').eq('annee', etat.annee);
+    var pl = await db.from('rfa_paliers').select('*').eq('annee', etat.annee).order('de');
+    etat.paliers = {};
+    (pl.data || []).forEach(function (x) { var k = cle(x.client); (etat.paliers[k] = etat.paliers[k] || []).push({ de: Number(x.de), taux: Number(x.taux) }); if (!noms[k]) { noms[k] = x.client; ca[k] = 0; } });
     etat.taux = {};
     (t.data || []).forEach(function (x) { var k = cle(x.client); etat.taux[k] = x; if (!noms[k]) { noms[k] = x.client; ca[k] = 0; } });
     etat.clients = Object.keys(noms).map(function (k) { return { k: k, nom: noms[k], ca: ca[k] || 0 }; })
-      .sort(function (a, b) { return (etat.taux[b.k] ? 1 : 0) - (etat.taux[a.k] ? 1 : 0) || b.ca - a.ca; });
+      .sort(function (a, b) { return (aRfa(b.k) ? 1 : 0) - (aRfa(a.k) ? 1 : 0) || b.ca - a.ca; });
     afficher();
   }
 
   function afficher() {
-    var f = etat.filtre.toLowerCase(), avec = etat.clients.filter(function (c) { return etat.taux[c.k]; });
+    var f = etat.filtre.toLowerCase(), avec = etat.clients.filter(function (c) { return aRfa(c.k); });
     var totCa = 0, totRfa = 0;
-    avec.forEach(function (c) { totCa += c.ca; totRfa += c.ca * Number(etat.taux[c.k].taux) / 100; });
+    avec.forEach(function (c) { totCa += c.ca; totRfa += montant(c.k, c.ca); });
     var html = '<div class="grille">' +
       '<div class="tuile"><span class="nom">Clients avec RFA</span><span class="valeur">' + avec.length + '</span><span class="cible">sur ' + etat.clients.length + ' clients produits en ' + etat.annee + '</span></div>' +
       '<div class="tuile"><span class="nom">CA concerné</span><span class="valeur">' + eur(totCa) + '</span><span class="cible">production de l\'année à date</span></div>' +
       '<div class="tuile"><span class="nom">RFA à date</span><span class="valeur">' + eur(totRfa) + '</span><span class="cible">déduite de la marge du BP</span></div></div>';
     html += '<div class="carte"><div class="ligne-titre"><h2>Taux par client — ' + etat.annee + '</h2><label class="en-ligne">Rechercher<input type="search" id="filtre" value="' + esc(etat.filtre) + '" placeholder="Client…"></label></div>' +
-      '<div class="tableau"><table><thead><tr><th>Client</th><th>CA ' + etat.annee + ' à date</th><th>Taux RFA (%)</th><th>RFA à date</th><th>Commentaire</th><th></th></tr></thead><tbody>' +
+      '<div class="tableau"><table><thead><tr><th>Client</th><th>CA ' + etat.annee + ' à date</th><th>Taux ou barème</th><th>RFA à date</th><th>Commentaire</th><th></th></tr></thead><tbody>' +
       etat.clients.filter(function (c) { return !f || c.nom.toLowerCase().indexOf(f) >= 0; }).map(function (c) {
-        var x = etat.taux[c.k], tx = x ? Number(x.taux) : null;
-        return '<tr data-client="' + esc(c.nom) + '"><td>' + esc(c.nom) + '</td><td>' + eur(c.ca) + '</td>' +
-          '<td><input style="width: 90px" type="number" min="0" max="100" step="0.1" name="taux" value="' + (tx == null ? '' : tx) + '" aria-label="Taux RFA ' + esc(c.nom) + '"></td>' +
-          '<td>' + (tx ? eur(c.ca * tx / 100) : '—') + '</td>' +
+        var x = etat.taux[c.k], tx = x ? Number(x.taux) : null, pal = etat.paliers[c.k], m = montant(c.k, c.ca);
+        var cellTaux = pal && pal.length
+          ? '<button type="button" class="lien" data-bareme="' + esc(c.k) + '">Barème : ' + pal.map(function (p) { return p.taux + ' %'; }).join(' → ') + '</button>'
+          : '<input style="width: 90px" type="number" min="0" max="100" step="0.1" name="taux" value="' + (tx == null ? '' : tx) + '" aria-label="Taux RFA ' + esc(c.nom) + '"> <button type="button" class="lien" data-bareme="' + esc(c.k) + '">barème</button>';
+        var ligne = '<tr data-client="' + esc(c.nom) + '"><td>' + esc(c.nom) + '</td><td>' + eur(c.ca) + '</td><td>' + cellTaux + '</td>' +
+          '<td>' + (m ? eur(m) + ' <span class="muted small">(' + (c.ca ? (m / c.ca * 100).toFixed(2).replace('.', ',') : '0') + ' %)</span>' : '—') + '</td>' +
           '<td><input style="width: 220px" name="commentaire" value="' + esc(x && x.commentaire || '') + '" placeholder="Palier, contrat…" aria-label="Commentaire ' + esc(c.nom) + '"></td>' +
-          '<td>' + (x ? '<button type="button" class="lien" data-suppr="' + x.id + '">supprimer</button>' : '') + '</td></tr>';
+          '<td>' + (x || (pal && pal.length) ? '<button type="button" class="lien" data-suppr="' + esc(c.k) + '">supprimer</button>' : '') + '</td></tr>';
+        if (etat.ouvert === c.k) {
+          var lignes = (pal && pal.length ? pal : [{ de: 0, taux: tx || 0 }]);
+          ligne += '<tr class="detail"><td colspan="6"><form class="bareme" data-client="' + esc(c.nom) + '"><p class="small muted">Chaque tranche de CA annuel, à partir du seuil, est remisée à son taux (barème progressif).</p>' +
+            '<table><thead><tr><th>À partir de (€ HT)</th><th>Taux (%)</th><th></th></tr></thead><tbody>' +
+            lignes.map(function (p) { return '<tr><td><input name="de" type="number" min="0" step="1000" value="' + p.de + '" style="width: 140px"></td><td><input name="tx" type="number" min="0" max="100" step="0.1" value="' + p.taux + '" style="width: 90px"></td><td><button type="button" class="lien" data-moins>retirer</button></td></tr>'; }).join('') +
+            '</tbody></table><div class="actions"><button type="button" class="bouton secondaire" data-plus>Ajouter une tranche</button><button class="bouton">Enregistrer le barème</button><button type="button" class="bouton secondaire" data-fermer>Fermer</button></div></form></td></tr>';
+        }
+        return ligne;
       }).join('') + '</tbody></table></div></div>' +
-      '<p class="source">La RFA est calculée sur le CA produit (mois du CRA) de chaque affaire du client, et déduite de la marge dans le BP, mois par mois, au nom du commercial de l\'affaire. Le nom du client doit être écrit comme dans VSA. Saisir 0 ou vider le taux puis supprimer pour retirer une RFA.</p>';
+      '<p class="source">La RFA est calculée sur le CA produit cumulé de l\'année (mois du CRA), avec un taux unique ou un barème progressif par tranches. Chaque mois, le BP déduit de la marge la RFA due sur le cumul moins celle déjà comptée, répartie sur les affaires du client au prorata de leur CA, au nom du commercial de l\'affaire. Le nom du client doit être écrit comme dans VSA.</p>';
     $('contenu').innerHTML = html;
     brancher();
   }
@@ -52,17 +76,42 @@
   function brancher() {
     document.querySelectorAll('tr[data-client]').forEach(function (tr) {
       var enregistrer = async function () {
-        var v = tr.querySelector('[name=taux]').value, c = tr.querySelector('[name=commentaire]').value.trim();
+        var ti = tr.querySelector('[name=taux]'), v = ti ? ti.value : (etat.taux[cle(tr.dataset.client)] ? etat.taux[cle(tr.dataset.client)].taux : 0), c = tr.querySelector('[name=commentaire]').value.trim();
         if (v === '') return;
         var r = await db.from('rfa_clients').upsert({ annee: etat.annee, client: tr.dataset.client, taux: Number(v), commentaire: c || null, maj_le: new Date().toISOString() }, { onConflict: 'annee,client' });
         if (r.error) { bandeau(P.errText(r.error)); return; }
         await charger();
       };
-      tr.querySelector('[name=taux]').addEventListener('change', enregistrer);
+      var ti = tr.querySelector('[name=taux]');
+      if (ti) ti.addEventListener('change', enregistrer);
       tr.querySelector('[name=commentaire]').addEventListener('change', enregistrer);
     });
     document.querySelectorAll('[data-suppr]').forEach(function (b) {
-      b.addEventListener('click', async function () { var r = await db.from('rfa_clients').delete().eq('id', Number(b.dataset.suppr)); if (r.error) bandeau(P.errText(r.error)); else charger(); });
+      b.addEventListener('click', async function () {
+        var nom = b.closest('tr').dataset.client;
+        var r1 = await db.from('rfa_clients').delete().eq('annee', etat.annee).eq('client', nom);
+        var r2 = await db.from('rfa_paliers').delete().eq('annee', etat.annee).eq('client', nom);
+        if (r1.error || r2.error) bandeau(P.errText(r1.error || r2.error)); else charger();
+      });
+    });
+    document.querySelectorAll('[data-bareme]').forEach(function (b) { b.addEventListener('click', function () { etat.ouvert = etat.ouvert === b.dataset.bareme ? '' : b.dataset.bareme; afficher(); }); });
+    document.querySelectorAll('form.bareme').forEach(function (f) {
+      var corps = f.querySelector('tbody');
+      f.addEventListener('click', function (e) {
+        if (e.target.hasAttribute('data-moins')) e.target.closest('tr').remove();
+        if (e.target.hasAttribute('data-plus')) corps.insertAdjacentHTML('beforeend', '<tr><td><input name="de" type="number" min="0" step="1000" style="width: 140px"></td><td><input name="tx" type="number" min="0" max="100" step="0.1" style="width: 90px"></td><td><button type="button" class="lien" data-moins>retirer</button></td></tr>');
+        if (e.target.hasAttribute('data-fermer')) { etat.ouvert = ''; afficher(); }
+      });
+      f.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var nom = f.dataset.client, rows = [];
+        corps.querySelectorAll('tr').forEach(function (tr) { var d = tr.querySelector('[name=de]').value, t = tr.querySelector('[name=tx]').value; if (d !== '' && t !== '') rows.push({ annee: etat.annee, client: nom, de: Number(d), taux: Number(t) }); });
+        var r = await db.from('rfa_paliers').delete().eq('annee', etat.annee).eq('client', nom);
+        if (!r.error && rows.length > 1) r = await db.from('rfa_paliers').insert(rows);
+        if (!r.error) r = await db.from('rfa_clients').upsert({ annee: etat.annee, client: nom, taux: rows.length === 1 ? rows[0].taux : 0, commentaire: (etat.taux[cle(nom)] || {}).commentaire || null, maj_le: new Date().toISOString() }, { onConflict: 'annee,client' });
+        if (r.error) { bandeau(P.errText(r.error)); return; }
+        etat.ouvert = ''; await charger();
+      });
     });
     var f = $('filtre');
     f.addEventListener('input', function () { etat.filtre = f.value; var p = f.selectionStart; afficher(); var n = $('filtre'); n.focus(); n.setSelectionRange(p, p); });
