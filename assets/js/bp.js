@@ -5,9 +5,17 @@
   var $ = function (id) { return document.getElementById(id); };
   var MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   var MC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  var etat = { annee: new Date().getFullYear(), com: '', du: 1, au: 12, min: 1, max: 12, lignes: [], ouvertes: {}, filtre: '' };
+  var etat = { annee: new Date().getFullYear(), agence: '', agences: [], membres: [], com: '', du: 1, au: 12, min: 1, max: 12, lignes: [], ouvertes: {}, filtre: '' };
 
   function cle(nom) { return String(nom || 'Sans commercial').toUpperCase().replace(/\s+/g, ' ').trim(); }
+  // Rattachement d'un commercial VSA (« PALSON CEDRIC ») à une agence (« Cédric Palson ») : tous les mots du nom saisi doivent s'y retrouver.
+  function jetons(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter(function (t) { return t.length >= 3; }); }
+  function agenceDe(nom) {
+    var j = jetons(nom);
+    var m = etat.membres.find(function (x) { var t = jetons(x.nom); return t.length && t.every(function (y) { return j.indexOf(y) >= 0; }); });
+    return m ? m.agence : '';
+  }
+  function nomAgence(code) { var a = etat.agences.find(function (x) { return x.code === code; }); return a ? a.nom : 'Sans agence'; }
   function tx(m, ca) { var p = P.pct(m, ca); return p == null ? '—' : p + ' %'; }
   function parJour(v, j) { return j ? eur(v / j) : '—'; }
   function classeMarge(m) { return m < 0 ? ' class="alerte"' : ''; }
@@ -20,6 +28,8 @@
 
   async function charger() {
     $('contenu').innerHTML = '<p class="muted">Chargement…</p>';
+    var ra = await db.from('agences').select('*').order('ordre'), rm = await db.from('agence_membres').select('agence, nom');
+    etat.agences = ra.data || []; etat.membres = rm.data || [];
     var tout = [], pas = 1000;
     for (var de = 0; ; de += pas) {
       var r = await db.from('bp_lignes').select('*').eq('annee', etat.annee).order('affaire').order('mois').range(de, de + pas - 1);
@@ -27,23 +37,30 @@
       tout = tout.concat(r.data || []);
       if (!r.data || r.data.length < pas) break;
     }
-    tout.forEach(function (l) { l.cle = cle(l.commercial); l.cat = categorie(l); ['jours', 'ca', 'cout', 'marge'].forEach(function (k) { l[k] = l[k] == null ? null : Number(l[k]); }); });
+    tout.forEach(function (l) { l.cle = cle(l.commercial); l.agence = agenceDe(l.commercial); l.cat = categorie(l); ['jours', 'ca', 'cout', 'marge'].forEach(function (k) { l[k] = l[k] == null ? null : Number(l[k]); }); });
     etat.lignes = tout;
     listes();
     afficher();
   }
 
   function listes() {
-    var noms = {};
-    etat.lignes.forEach(function (l) { if (!noms[l.cle] || l.nature_ligne === 'collaborateur') noms[l.cle] = l.commercial || 'Sans commercial'; });
-    var cles = Object.keys(noms).sort();
-    if (etat.com && !noms[etat.com]) etat.com = '';
-    $('com').innerHTML = '<option value="">Tous les commerciaux</option>' + cles.map(function (k) { return '<option value="' + esc(k) + '"' + (k === etat.com ? ' selected' : '') + '>' + esc(noms[k]) + '</option>'; }).join('');
+    var ag = $('agence');
+    ag.innerHTML = '<option value="">Toutes les agences</option>' + etat.agences.map(function (a) { return '<option value="' + esc(a.code) + '"' + (a.code === etat.agence ? ' selected' : '') + '>' + esc(a.nom) + '</option>'; }).join('') +
+      (etat.lignes.some(function (l) { return !l.agence; }) ? '<option value="-"' + (etat.agence === '-' ? ' selected' : '') + '>Sans agence</option>' : '');
+    listeCommerciaux();
     var mois = {}; etat.lignes.forEach(function (l) { mois[l.mois] = 1; });
     var ms = Object.keys(mois).map(Number).sort(function (a, b) { return a - b; });
     etat.min = ms.length ? ms[0] : 1; etat.max = ms.length ? ms[ms.length - 1] : 12;
     etat.du = etat.min; etat.au = etat.max;
     periodeListes();
+  }
+  function dansAgence(l) { return !etat.agence || (etat.agence === '-' ? !l.agence : l.agence === etat.agence); }
+  function listeCommerciaux() {
+    var noms = {};
+    etat.lignes.filter(dansAgence).forEach(function (l) { if (!noms[l.cle] || l.nature_ligne === 'collaborateur') noms[l.cle] = l.commercial || 'Sans commercial'; });
+    var cles = Object.keys(noms).sort();
+    if (etat.com && !noms[etat.com]) etat.com = '';
+    $('com').innerHTML = '<option value="">Tous les commerciaux</option>' + cles.map(function (k) { return '<option value="' + esc(k) + '"' + (k === etat.com ? ' selected' : '') + '>' + esc(noms[k]) + '</option>'; }).join('');
   }
 
   function periodeListes() {
@@ -65,7 +82,7 @@
   function grouper(l, f) { var g = {}; l.forEach(function (x) { var k = f(x); (g[k] = g[k] || []).push(x); }); return g; }
 
   function afficher() {
-    var base = etat.lignes.filter(function (l) { return !etat.com || l.cle === etat.com; });
+    var base = etat.lignes.filter(function (l) { return dansAgence(l) && (!etat.com || l.cle === etat.com); });
     var lignes = base.filter(function (l) { return l.mois >= etat.du && l.mois <= etat.au; });
     if (!etat.lignes.length) {
       $('contenu').innerHTML = '<div class="carte"><p class="vide">Aucune donnée de production pour ' + etat.annee + '. Importez dans la rubrique Imports la « Production mensuelle » de VSA, puis la « Liste des factures fournisseurs » et la « Liste des affaires ».</p>' +
@@ -84,6 +101,7 @@
       tuile('Affaires', n0(nbAff), n0(Object.keys(grouper(lignes.filter(function (l) { return l.nature_ligne === 'collaborateur'; }), function (l) { return l.libelle; })).length) + ' collaborateurs') +
       '</div>';
     html += '<div class="carte"><div class="ligne-titre"><h2>Marge par mois de production</h2><span class="legende"><span><i style="background: var(--bleu)"></i>Embarqué</span><span><i style="background: var(--rose)"></i>New business</span></span></div>' + graphe(base) + '</div>';
+    if (!etat.com && !etat.agence) html += tableAgences(lignes);
     if (!etat.com) html += tableCommerciaux(lignes);
     html += tableAffaires(lignes);
     html += '<p class="source">Source : VSA, production mensuelle (mois du CRA) et factures fournisseurs. Coût par jour : PRJ pour un salarié, prix d\'achat pour un sous-traitant, prix facturé par l\'entité pour les collaborateurs du groupe. Les affaires miroirs intragroupe (I01_…) et celles de l\'équipe ADV (Zakia Chafai, charges internes) sont écartées. Les achats ajoutent les charges externes rattachées à l\'affaire (régularisations, apports d\'affaires, achats). New business : affaire créée en ' + etat.annee + ' (hors affaires Mecalux recréées par projet).</p>';
@@ -114,19 +132,32 @@
     return '<div class="graphe">' + svg + '</svg></div><p class="source">Cliquez sur un mois pour l\'afficher seul ; un second clic revient à toute la période.</p>';
   }
 
+  function tableAgences(l) {
+    var g = grouper(l, function (x) { return x.agence || '-'; });
+    var ordre = etat.agences.map(function (a) { return a.code; }).concat(['-']).filter(function (k) { return g[k]; });
+    var t = somme(l);
+    return '<div class="carte"><div class="ligne-titre"><h2>Par agence</h2><a class="small" href="agences.html">Gérer les agences</a></div><div class="tableau"><table><thead><tr><th>Agence</th><th>Commerciaux</th><th>Affaires</th><th>Jours</th><th>CA</th><th>Coût</th><th>Marge</th><th>%</th><th>Marge / jour</th><th>Marge embarqué</th><th>Marge new business</th></tr></thead><tbody>' +
+      ordre.map(function (k) {
+        var x = g[k], s = somme(x);
+        return '<tr><td><button type="button" class="lien" data-agence="' + esc(k) + '">' + esc(k === '-' ? 'Sans agence' : nomAgence(k)) + '</button></td><td>' + n0(Object.keys(grouper(x, function (y) { return y.cle; })).length) + '</td><td>' + n0(Object.keys(grouper(x, function (y) { return y.affaire; })).length) + '</td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.cout) + '</td><td' + classeMarge(s.marge) + '>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td>' + parJour(s.marge, s.jours) + '</td><td>' + eur(somme(x.filter(function (y) { return y.cat === 'emb'; })).marge) + '</td><td>' + eur(somme(x.filter(function (y) { return y.cat === 'nb'; })).marge) + '</td></tr>';
+      }).join('') +
+      '<tr class="total"><td>Total</td><td></td><td>' + n0(Object.keys(grouper(l, function (y) { return y.affaire; })).length) + '</td><td>' + n0(t.jours) + '</td><td>' + eur(t.ca) + '</td><td>' + eur(t.cout) + '</td><td>' + eur(t.marge) + '</td><td>' + tx(t.marge, t.ca) + '</td><td>' + parJour(t.marge, t.jours) + '</td><td></td><td></td></tr>' +
+      '</tbody></table></div></div>';
+  }
+
   function tableCommerciaux(l) {
     var g = grouper(l, function (x) { return x.cle; }), noms = {};
     l.forEach(function (x) { if (x.nature_ligne === 'collaborateur' || !noms[x.cle]) noms[x.cle] = x.commercial || 'Sans commercial'; });
     var rangs = Object.keys(g).map(function (k) {
       var x = g[k], s = somme(x);
-      return { k: k, nom: noms[k], s: s, emb: somme(x.filter(function (y) { return y.cat === 'emb'; })).marge, nb: somme(x.filter(function (y) { return y.cat === 'nb'; })).marge, aff: Object.keys(grouper(x, function (y) { return y.affaire; })).length };
+      return { k: k, nom: noms[k], agence: x[0].agence, s: s, emb: somme(x.filter(function (y) { return y.cat === 'emb'; })).marge, nb: somme(x.filter(function (y) { return y.cat === 'nb'; })).marge, aff: Object.keys(grouper(x, function (y) { return y.affaire; })).length };
     }).sort(function (a, b) { return b.s.marge - a.s.marge; });
     var t = somme(l);
-    return '<div class="carte"><h2>Par commercial</h2><div class="tableau"><table><thead><tr><th>Commercial</th><th>Affaires</th><th>Jours</th><th>CA</th><th>Coût</th><th>Marge</th><th>%</th><th>Marge / jour</th><th>Marge embarqué</th><th>Marge new business</th></tr></thead><tbody>' +
+    return '<div class="carte"><h2>Par commercial' + (etat.agence ? ' — ' + esc(etat.agence === '-' ? 'Sans agence' : nomAgence(etat.agence)) : '') + '</h2><div class="tableau"><table><thead><tr><th>Commercial</th><th>Agence</th><th>Affaires</th><th>Jours</th><th>CA</th><th>Coût</th><th>Marge</th><th>%</th><th>Marge / jour</th><th>Marge embarqué</th><th>Marge new business</th></tr></thead><tbody>' +
       rangs.map(function (r) {
-        return '<tr><td><button type="button" class="lien" data-com="' + esc(r.k) + '">' + esc(r.nom) + '</button></td><td>' + n0(r.aff) + '</td><td>' + n0(r.s.jours) + '</td><td>' + eur(r.s.ca) + '</td><td>' + eur(r.s.cout) + '</td><td' + classeMarge(r.s.marge) + '>' + eur(r.s.marge) + '</td><td>' + tx(r.s.marge, r.s.ca) + '</td><td>' + parJour(r.s.marge, r.s.jours) + '</td><td>' + eur(r.emb) + '</td><td>' + eur(r.nb) + '</td></tr>';
+        return '<tr><td><button type="button" class="lien" data-com="' + esc(r.k) + '">' + esc(r.nom) + '</button></td><td>' + esc(r.agence || '—') + '</td><td>' + n0(r.aff) + '</td><td>' + n0(r.s.jours) + '</td><td>' + eur(r.s.ca) + '</td><td>' + eur(r.s.cout) + '</td><td' + classeMarge(r.s.marge) + '>' + eur(r.s.marge) + '</td><td>' + tx(r.s.marge, r.s.ca) + '</td><td>' + parJour(r.s.marge, r.s.jours) + '</td><td>' + eur(r.emb) + '</td><td>' + eur(r.nb) + '</td></tr>';
       }).join('') +
-      '<tr class="total"><td>Total</td><td>' + n0(Object.keys(grouper(l, function (y) { return y.affaire; })).length) + '</td><td>' + n0(t.jours) + '</td><td>' + eur(t.ca) + '</td><td>' + eur(t.cout) + '</td><td>' + eur(t.marge) + '</td><td>' + tx(t.marge, t.ca) + '</td><td>' + parJour(t.marge, t.jours) + '</td><td></td><td></td></tr>' +
+      '<tr class="total"><td>Total</td><td></td><td>' + n0(Object.keys(grouper(l, function (y) { return y.affaire; })).length) + '</td><td>' + n0(t.jours) + '</td><td>' + eur(t.ca) + '</td><td>' + eur(t.cout) + '</td><td>' + eur(t.marge) + '</td><td>' + tx(t.marge, t.ca) + '</td><td>' + parJour(t.marge, t.jours) + '</td><td></td><td></td></tr>' +
       '</tbody></table></div></div>';
   }
 
@@ -174,6 +205,7 @@
     document.querySelectorAll('[data-aff]').forEach(function (b) {
       b.addEventListener('click', function () { var k = b.dataset.aff; etat.ouvertes[k] = !etat.ouvertes[k]; afficher(); var n = document.querySelector('[data-aff="' + CSS.escape(k) + '"]'); if (n) n.focus(); });
     });
+    document.querySelectorAll('[data-agence]').forEach(function (b) { b.addEventListener('click', function () { etat.agence = b.dataset.agence; $('agence').value = etat.agence; etat.com = ''; listeCommerciaux(); afficher(); }); });
     document.querySelectorAll('[data-com]').forEach(function (b) { b.addEventListener('click', function () { etat.com = b.dataset.com; $('com').value = etat.com; afficher(); window.scrollTo(0, 0); }); });
     document.querySelectorAll('[data-mois]').forEach(function (g) { g.addEventListener('click', function () { var m = Number(g.dataset.mois); if (etat.du === m && etat.au === m) { etat.du = etat.min; etat.au = etat.max; } else { etat.du = etat.au = m; } periodeListes(); afficher(); }); });
     var f = $('filtre');
@@ -189,6 +221,7 @@
     var an = new Date().getFullYear(), sel = $('annee');
     for (var y = an - 1; y <= an + 1; y++) sel.insertAdjacentHTML('beforeend', '<option' + (y === an ? ' selected' : '') + '>' + y + '</option>');
     sel.addEventListener('change', function () { etat.annee = Number(sel.value); etat.ouvertes = {}; charger(); });
+    $('agence').addEventListener('change', function () { etat.agence = $('agence').value; etat.com = ''; etat.ouvertes = {}; listeCommerciaux(); afficher(); });
     $('com').addEventListener('change', function () { etat.com = $('com').value; etat.ouvertes = {}; afficher(); });
     $('du').addEventListener('change', function () { etat.du = Number($('du').value); if (etat.au < etat.du) etat.au = etat.du; periodeListes(); afficher(); });
     $('au').addEventListener('change', function () { etat.au = Number($('au').value); if (etat.du > etat.au) etat.du = etat.au; periodeListes(); afficher(); });
