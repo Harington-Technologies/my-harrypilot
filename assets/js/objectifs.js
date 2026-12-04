@@ -170,21 +170,37 @@
     var r = realise(c, mois);
     if (r.vide) return null;
     var o = etat.objectifs[c.hubspot_owner_id] || {}, av = Number(o.avance_mensuelle) || 0;
-    return { date_arrete: P.iso(new Date(etat.annee, mois, 0)), perimetre: r.agence ? 'objectif global : toute l\'agence ' + r.agence.nom : 'portefeuille propre', source: 'calculé automatiquement',
+    return { date_arrete: P.iso(new Date(etat.annee, mois, 0)), perimetre: r.agence ? 'réalisé de toute l\'' + r.agence.nom.replace(/^Agence /, 'agence ') + ' (objectif global)' : 'portefeuille propre du commercial', source: 'calculé automatiquement',
       realise_embarque: r.embarque.marge, realise_newbiz: r.new_business.marge,
       proj_embarque: projection(r, 'embarque', mois), proj_newbiz: projection(r, 'new_business', mois),
       ca_prod_embarque: r.embarque.ca, ca_prod_newbiz: r.new_business.ca,
       taux_marge_embarque: r.embarque.ca ? r.embarque.marge / r.embarque.ca : null, taux_marge_newbiz: r.new_business.ca ? r.new_business.marge / r.new_business.ca : null,
       montant_avance: av * mois, montant_verse_estime: av * 12 };
   }
+  // Pour un directeur : contribution de chaque commercial de l'agence.
+  function contributions(r, mois) {
+    if (!r.agence) return '';
+    var g = {};
+    etat.bp.forEach(function (x) {
+      if (x.agence !== r.agence.code || x.mois > mois) return;
+      var t = g[x.cle] = g[x.cle] || { nom: joli(x.commercial), embarque: 0, new_business: 0 };
+      t[x.categorie] += x.marge;
+    });
+    var l = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return (b.embarque + b.new_business) - (a.embarque + a.new_business); });
+    var tot = r.embarque.marge + r.new_business.marge;
+    return '<h3 style="margin: 8px 0 0">Contribution par commercial — ' + esc(r.agence.nom) + '</h3><div class="tableau"><table><thead><tr><th>Commercial</th><th>Embarqué</th><th>New business</th><th>Total</th><th>Part</th></tr></thead><tbody>' +
+      l.map(function (x) { var t = x.embarque + x.new_business; return '<tr><td>' + esc(x.nom) + '</td><td>' + eur(x.embarque) + '</td><td>' + eur(x.new_business) + '</td><td>' + eur(t) + '</td><td>' + pc(t, tot) + '</td></tr>'; }).join('') +
+      '<tr class="total"><td>Agence</td><td>' + eur(r.embarque.marge) + '</td><td>' + eur(r.new_business.marge) + '</td><td>' + eur(tot) + '</td><td>100 %</td></tr></tbody></table></div>';
+  }
   function detailMensuel(c, mois) {
     var r = realise(c, mois), ce = 0, cn = 0, h = '';
+    var contrib = contributions(r, mois);
     for (var m = 1; m <= mois; m++) {
       var x = r.mois[m] || { embarque: 0, new_business: 0 };
       ce += x.embarque; cn += x.new_business;
       h += '<tr><td>' + MOIS[m - 1] + '</td><td>' + eur(x.embarque) + '</td><td>' + eur(x.new_business) + '</td><td>' + eur(x.embarque + x.new_business) + '</td><td>' + eur(ce + cn) + '</td></tr>';
     }
-    return '<h3 style="margin: 8px 0 0">Marge mois par mois</h3><div class="tableau"><table><thead><tr><th>Mois de production</th><th>Embarqué</th><th>New business</th><th>Total du mois</th><th>Cumul</th></tr></thead><tbody>' + h + '</tbody></table></div>' +
+    return contrib + '<h3 style="margin: 8px 0 0">Marge mois par mois</h3><div class="tableau"><table><thead><tr><th>Mois de production</th><th>Embarqué</th><th>New business</th><th>Total du mois</th><th>Cumul</th></tr></thead><tbody>' + h + '</tbody></table></div>' +
       '<p class="source">Réalisé calculé depuis le BP : ' + (r.agence ? 'toute l\'agence ' + esc(r.agence.nom) + ' (objectif global du directeur)' : 'portefeuille propre de ' + esc(c.nom)) +
       ', marge de production moins les achats rattachés et les RFA, après les reports d\'affaires. Projection 12 mois : réalisé à date plus le rythme moyen des trois derniers mois sur les mois restants. Avancé à date : avance mensuelle × mois écoulés.</p>';
   }
