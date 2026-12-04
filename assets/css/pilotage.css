@@ -71,3 +71,4 @@ form.en-ligne { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap;
 .etiquette.cloturee { background: #EEE; color: #666; }
 table.bp tr.groupe td { background: var(--fond); font-weight: 600; border-top: 2px solid var(--bord); padding-top: 12px; padding-bottom: 12px; }
 .filtres-affaires select { max-width: 200px; }
+.legende i.tiret { width: 14px; height: 0; border-top: 2px dashed var(--texte-2); background: none !important; }

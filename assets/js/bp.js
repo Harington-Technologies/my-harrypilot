@@ -135,6 +135,7 @@
       tuile('New business', eur(nb.marge), 'marge · ' + tx(nb.marge, s.marge) + ' du total') +
       tuile('Affaires', n0(nbAff), n0(Object.keys(grouper(lignes.filter(function (l) { return l.nature_ligne === 'collaborateur'; }), function (l) { return l.libelle; })).length) + ' collaborateurs') +
       '</div>';
+    html += '<div class="carte"><div class="ligne-titre"><h2>Tendance de la marge</h2><span class="legende"><span><i style="background: var(--bleu)"></i>Embarqué</span><span><i style="background: var(--rose)"></i>New business</span><span><i class="tiret"></i>Tendance</span></span></div>' + courbes(base) + '</div>';
     html += '<div class="carte"><div class="ligne-titre"><h2>Marge par mois de production</h2><span class="legende"><span><i style="background: var(--bleu)"></i>Embarqué</span><span><i style="background: var(--rose)"></i>New business</span></span></div>' + graphe(base) + '</div>';
     if (!etat.com && !etat.agence) html += tableAgences(lignes);
     if (!etat.com) html += tableCommerciaux(lignes);
@@ -149,6 +150,41 @@
   }
 
   // Barres empilées embarqué / new business par mois.
+  // Deux courbes (marge mensuelle embarqué et new business) et leur droite de tendance (moindres carrés) sur les mois produits.
+  function courbes(l) {
+    var g = grouper(l, function (x) { return x.mois; }), ms = [];
+    for (var m = etat.min; m <= etat.max; m++) { var x = g[m] || []; ms.push({ m: m, emb: somme(x.filter(function (y) { return y.cat === 'emb'; })).marge, nb: somme(x.filter(function (y) { return y.cat === 'nb'; })).marge }); }
+    if (ms.length < 2) return '<p class="muted">Pas assez de mois pour une tendance.</p>';
+    var vals = ms.map(function (x) { return x.emb; }).concat(ms.map(function (x) { return x.nb; }));
+    var max = Math.max.apply(null, vals.concat([1])), min = Math.min.apply(null, vals.concat([0]));
+    var L = 760, H = 240, g0 = 50, d0 = 20, haut = 20, bas = 200;
+    var X = function (i) { return g0 + i * (L - g0 - d0) / (ms.length - 1); };
+    var Y = function (v) { return bas - (v - min) / (max - min || 1) * (bas - haut); };
+    function tendance(cle) {
+      var n = ms.length, sx = 0, sy = 0, sxy = 0, sxx = 0;
+      ms.forEach(function (x, i) { sx += i; sy += x[cle]; sxy += i * x[cle]; sxx += i * i; });
+      var b = (n * sxy - sx * sy) / (n * sxx - sx * sx || 1), a = (sy - b * sx) / n;
+      return { a: a, b: b };
+    }
+    function serie(cle, couleur) {
+      var t = tendance(cle), pts = ms.map(function (x, i) { return X(i).toFixed(1) + ',' + Y(x[cle]).toFixed(1); }).join(' ');
+      var out = '<polyline points="' + pts + '" fill="none" stroke="' + couleur + '" stroke-width="2.5"></polyline>';
+      out += '<line x1="' + X(0) + '" y1="' + Y(t.a) + '" x2="' + X(ms.length - 1) + '" y2="' + Y(t.a + t.b * (ms.length - 1)) + '" stroke="' + couleur + '" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.8"></line>';
+      ms.forEach(function (x, i) {
+        out += '<circle cx="' + X(i) + '" cy="' + Y(x[cle]) + '" r="3.5" fill="' + couleur + '"><title>' + MOIS[x.m - 1] + ' : ' + eur(x[cle]) + '</title></circle>' +
+          '<text x="' + X(i) + '" y="' + (Y(x[cle]) - 8) + '" text-anchor="middle">' + k(x[cle]) + '</text>';
+      });
+      return { svg: out, pente: t.b };
+    }
+    var e = serie('emb', 'var(--bleu)'), n = serie('nb', 'var(--rose)');
+    var svg = '<svg viewBox="0 0 ' + L + ' ' + H + '" role="img" aria-label="Tendance de la marge embarqué et new business">';
+    if (min < 0) svg += '<line x1="' + g0 + '" x2="' + (L - d0) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="var(--bord)"></line>';
+    svg += '<line x1="' + g0 + '" x2="' + (L - d0) + '" y1="' + bas + '" y2="' + bas + '" stroke="var(--bord)"></line>';
+    ms.forEach(function (x, i) { svg += '<text x="' + X(i) + '" y="' + (bas + 20) + '" text-anchor="middle">' + MC[x.m - 1] + '</text>'; });
+    svg += e.svg + n.svg + '</svg>';
+    var sens = function (p) { return (p >= 0 ? '+' : '−') + k(Math.abs(p)) + ' par mois'; };
+    return '<div class="graphe">' + svg + '</div><p class="source">Tendance sur ' + MC[ms[0].m - 1] + ' – ' + MC[ms[ms.length - 1].m - 1] + ' : embarqué ' + sens(e.pente) + ', new business ' + sens(n.pente) + '. Les courbes suivent les filtres agence, commercial, client, mode, statut et type.</p>';
+  }
   function k(v) { return Math.round(v / 1000) + ' k'; }
   function graphe(l) {
     var g = grouper(l, function (x) { return x.mois; }), ms = [];
