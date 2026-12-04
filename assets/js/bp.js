@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   var MC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  var etat = { annee: new Date().getFullYear(), agence: '', client: '', mode: '', agences: [], membres: [], parAffaire: {}, com: '', du: 1, au: 12, min: 1, max: 12, lignes: [], ouvertes: {}, filtre: '' };
+  var etat = { annee: new Date().getFullYear(), agence: '', client: '', mode: '', statut: '', etats: {}, agences: [], membres: [], parAffaire: {}, com: '', du: 1, au: 12, min: 1, max: 12, lignes: [], ouvertes: {}, filtre: '' };
 
   function cle(nom) { return String(nom || 'Sans commercial').toUpperCase().replace(/\s+/g, ' ').trim(); }
   // Rattachement d'un commercial VSA (« PALSON CEDRIC ») à une agence (« Cédric Palson ») : tous les mots du nom saisi doivent s'y retrouver.
@@ -32,6 +32,12 @@
     var rf = await db.from('affaire_agence').select('affaire, agence');
     etat.agences = ra.data || []; etat.membres = rm.data || [];
     etat.parAffaire = {}; (rf.data || []).forEach(function (x) { etat.parAffaire[x.affaire] = x.agence; });
+    etat.etats = {};
+    for (var da = 0; ; da += 1000) {
+      var re = await db.from('vsa_affaires').select('code, etat').range(da, da + 999);
+      (re.data || []).forEach(function (x) { etat.etats[x.code] = x.etat; });
+      if (!re.data || re.data.length < 1000) break;
+    }
     var tout = [], pas = 1000;
     for (var de = 0; ; de += pas) {
       var r = await db.from('bp_lignes').select('*').eq('annee', etat.annee).order('affaire').order('mois').range(de, de + pas - 1);
@@ -44,6 +50,8 @@
     var jm = {};
     tout.forEach(function (l) { if (l.type) { var k = l.affaire; jm[k] = jm[k] || {}; jm[k][l.type] = (jm[k][l.type] || 0) + (l.jours || 0); } });
     tout.forEach(function (l) { var t = jm[l.affaire]; l.mode = t ? Object.keys(t).sort(function (a, b) { return t[b] - t[a]; })[0] : 'REGIE'; });
+    // Statut VSA de l'affaire : « EN COURS » = active, « TERMINÉE… » = clôturée.
+    tout.forEach(function (l) { var e = etat.etats[l.affaire] || ''; l.etatVsa = e; l.statut = /TERMIN/i.test(e) ? 'cloturee' : 'active'; });
     etat.lignes = tout;
     listes();
     afficher();
@@ -80,6 +88,9 @@
   function optionsClients() {
     return '<option value="">Tous les clients</option>' + (etat.clients || []).map(function (n) { return '<option value="' + esc(n) + '"' + (n === etat.client ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
   }
+  function optionsStatut() {
+    return [['', 'Actives et clôturées'], ['active', 'Actives'], ['cloturee', 'Clôturées']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === etat.statut ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+  }
   function optionsMode() {
     return [['', 'Régie et forfait'], ['REGIE', 'Régie'], ['FORFAIT', 'Forfait']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === etat.mode ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
   }
@@ -103,7 +114,7 @@
   function grouper(l, f) { var g = {}; l.forEach(function (x) { var k = f(x); (g[k] = g[k] || []).push(x); }); return g; }
 
   function afficher() {
-    var base = etat.lignes.filter(function (l) { return dansAgence(l) && (!etat.com || l.cle === etat.com) && (!etat.client || l.client === etat.client) && (!etat.mode || l.mode === etat.mode); });
+    var base = etat.lignes.filter(function (l) { return dansAgence(l) && (!etat.com || l.cle === etat.com) && (!etat.client || l.client === etat.client) && (!etat.mode || l.mode === etat.mode) && (!etat.statut || l.statut === etat.statut); });
     var lignes = base.filter(function (l) { return l.mois >= etat.du && l.mois <= etat.au; });
     if (!etat.lignes.length) {
       $('contenu').innerHTML = '<div class="carte"><p class="vide">Aucune donnée de production pour ' + etat.annee + '. Importez dans la rubrique Imports la « Production mensuelle » de VSA, puis la « Liste des factures fournisseurs » et la « Liste des affaires ».</p>' +
@@ -189,7 +200,7 @@
     var g = grouper(l, function (x) { return x.affaire; });
     var aff = Object.keys(g).map(function (k) {
       var x = g[k], prem = x.find(function (y) { return y.nature_ligne === 'collaborateur'; }) || x[0];
-      return { ref: k, lignes: x, s: somme(x), client: prem.client, objet: prem.objet, cat: prem.cat, type: prem.mode, commercial: prem.commercial };
+      return { ref: k, lignes: x, s: somme(x), client: prem.client, objet: prem.objet, cat: prem.cat, type: prem.mode, statut: prem.statut, etatVsa: prem.etatVsa, commercial: prem.commercial };
     });
     var f = etat.filtre.toLowerCase();
     if (f) aff = aff.filter(function (a) { return [a.ref, a.client, a.objet, a.commercial].concat(a.lignes.map(function (y) { return y.libelle; })).join(' ').toLowerCase().indexOf(f) >= 0; });
@@ -198,6 +209,7 @@
       var ouvert = !!etat.ouvertes[a.ref], s = a.s;
       var tr = '<tr class="affaire"><td><button type="button" class="deplier" aria-expanded="' + ouvert + '" data-aff="' + esc(a.ref) + '"><span class="chevron-t" aria-hidden="true"></span>' + esc(a.ref) + '</button> ' +
         '<span class="etiquette ' + a.cat + '">' + (a.cat === 'nb' ? 'NB' : 'Emb.') + '</span>' + (a.type && !/REGIE/i.test(a.type) ? ' <span class="etiquette">' + esc(a.type.toLowerCase()) + '</span>' : '') +
+        (a.statut === 'cloturee' ? ' <span class="etiquette cloturee" title="' + esc(a.etatVsa) + '">clôturée</span>' : '') +
         '<span class="note">' + esc([a.client, a.objet].filter(Boolean).join(' · ')) + (etat.com ? '' : ' · ' + esc(a.commercial || '')) + '</span></td>' +
         '<td>' + n0(s.jours) + '</td><td>' + parJour(s.ca, s.jours) + '</td><td>' + parJour(s.cout, s.jours) + '</td><td>' + parJour(s.marge, s.jours) + '</td>' +
         '<td>' + eur(s.ca) + '</td><td>' + eur(s.cout) + '</td><td' + classeMarge(s.marge) + '>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td></tr>';
@@ -220,7 +232,7 @@
     }).join('');
     return '<div class="carte"><div class="ligne-titre"><h2>Affaires' + ' — ' + libellePeriode() + ' <span class="muted small">' + n0(aff.length) + '</span></h2>' +
       '<label class="en-ligne">Rechercher<input type="search" id="filtre" value="' + esc(etat.filtre) + '" placeholder="Affaire, client, collaborateur…"></label></div>' +
-      '<div class="actions filtres-affaires"><label>Client<select id="client-aff">' + optionsClients() + '</select></label><label>Mode<select id="mode-aff">' + optionsMode() + '</select></label>' +
+      '<div class="actions filtres-affaires"><label>Client<select id="client-aff">' + optionsClients() + '</select></label><label>Mode<select id="mode-aff">' + optionsMode() + '</select></label><label>Statut<select id="statut-aff">' + optionsStatut() + '</select></label>' +
       '<button type="button" class="bouton secondaire" id="tout-ouvrir">Tout déplier</button><button type="button" class="bouton secondaire" id="tout-fermer">Tout replier</button></div>' +
       '<div class="tableau"><table class="bp"><thead><tr><th>Affaire / collaborateur</th><th>Jours</th><th>PV / jour</th><th>Coût / jour</th><th>Marge / jour</th><th>CA</th><th>Coût</th><th>Marge</th><th>%</th></tr></thead><tbody>' +
       (corps || '<tr><td colspan="9" class="muted">Aucune affaire.</td></tr>') + '</tbody></table></div></div>';
@@ -235,6 +247,8 @@
     document.querySelectorAll('[data-mois]').forEach(function (g) { g.addEventListener('click', function () { var m = Number(g.dataset.mois); if (etat.du === m && etat.au === m) { etat.du = etat.min; etat.au = etat.max; } else { etat.du = etat.au = m; } periodeListes(); afficher(); }); });
     var f = $('filtre');
     if (f) f.addEventListener('input', function () { etat.filtre = f.value; var pos = f.selectionStart; afficher(); var n = $('filtre'); n.focus(); n.setSelectionRange(pos, pos); });
+    var st = $('statut-aff');
+    if (st) st.addEventListener('change', function () { etat.statut = st.value; $('statut').value = etat.statut; etat.ouvertes = {}; afficher(); });
     var ca = $('client-aff'), mo = $('mode-aff');
     if (ca) ca.addEventListener('change', function () { etat.client = ca.value; $('client').value = etat.client; etat.ouvertes = {}; afficher(); });
     if (mo) mo.addEventListener('change', function () { etat.mode = mo.value; $('mode').value = etat.mode; etat.ouvertes = {}; afficher(); });
@@ -250,6 +264,7 @@
     for (var y = an - 1; y <= an + 1; y++) sel.insertAdjacentHTML('beforeend', '<option' + (y === an ? ' selected' : '') + '>' + y + '</option>');
     sel.addEventListener('change', function () { etat.annee = Number(sel.value); etat.ouvertes = {}; charger(); });
     $('agence').addEventListener('change', function () { etat.agence = $('agence').value; etat.com = ''; etat.ouvertes = {}; listeCommerciaux(); afficher(); });
+    $('statut').addEventListener('change', function () { etat.statut = $('statut').value; etat.ouvertes = {}; afficher(); });
     $('mode').addEventListener('change', function () { etat.mode = $('mode').value; etat.ouvertes = {}; afficher(); });
     $('client').addEventListener('change', function () { etat.client = $('client').value; etat.ouvertes = {}; afficher(); });
     $('com').addEventListener('change', function () { etat.com = $('com').value; listeClients(); etat.ouvertes = {}; afficher(); });
