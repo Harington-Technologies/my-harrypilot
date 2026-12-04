@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   var MC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  var etat = { annee: new Date().getFullYear(), agence: '', agences: [], membres: [], com: '', du: 1, au: 12, min: 1, max: 12, lignes: [], ouvertes: {}, filtre: '' };
+  var etat = { annee: new Date().getFullYear(), agence: '', agences: [], membres: [], parAffaire: {}, com: '', du: 1, au: 12, min: 1, max: 12, lignes: [], ouvertes: {}, filtre: '' };
 
   function cle(nom) { return String(nom || 'Sans commercial').toUpperCase().replace(/\s+/g, ' ').trim(); }
   // Rattachement d'un commercial VSA (« PALSON CEDRIC ») à une agence (« Cédric Palson ») : tous les mots du nom saisi doivent s'y retrouver.
@@ -29,7 +29,9 @@
   async function charger() {
     $('contenu').innerHTML = '<p class="muted">Chargement…</p>';
     var ra = await db.from('agences').select('*').order('ordre'), rm = await db.from('agence_membres').select('agence, nom');
+    var rf = await db.from('affaire_agence').select('affaire, agence');
     etat.agences = ra.data || []; etat.membres = rm.data || [];
+    etat.parAffaire = {}; (rf.data || []).forEach(function (x) { etat.parAffaire[x.affaire] = x.agence; });
     var tout = [], pas = 1000;
     for (var de = 0; ; de += pas) {
       var r = await db.from('bp_lignes').select('*').eq('annee', etat.annee).order('affaire').order('mois').range(de, de + pas - 1);
@@ -37,7 +39,7 @@
       tout = tout.concat(r.data || []);
       if (!r.data || r.data.length < pas) break;
     }
-    tout.forEach(function (l) { l.cle = cle(l.commercial); l.agence = agenceDe(l.commercial); l.cat = categorie(l); ['jours', 'ca', 'cout', 'marge'].forEach(function (k) { l[k] = l[k] == null ? null : Number(l[k]); }); });
+    tout.forEach(function (l) { l.cle = cle(l.commercial); l.agence = etat.parAffaire[l.affaire] || agenceDe(l.commercial); l.cat = categorie(l); ['jours', 'ca', 'cout', 'marge'].forEach(function (k) { l[k] = l[k] == null ? null : Number(l[k]); }); });
     etat.lignes = tout;
     listes();
     afficher();
