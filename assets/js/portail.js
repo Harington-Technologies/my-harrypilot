@@ -77,7 +77,8 @@
       { nom: "Reporting de l'équipe", href: 'commerce/equipe.html', manager: true },
       { nom: 'Objectifs et primes', href: 'commerce/objectifs.html', admin: true },
       { nom: 'BP', href: 'commerce/bp.html', admin: true },
-      { nom: 'Agences', href: 'commerce/agences.html', admin: true }
+      { nom: 'Agences', href: 'commerce/agences.html', admin: true },
+      { nom: 'RFA', href: 'commerce/rfa.html', admin: true }
     ] },
     { nom: 'Marketing' }, { nom: 'Finance', onglet: 'finance' }, { nom: 'RH', onglet: 'rh' }, { nom: 'ADV', onglet: 'adv' },
     { nom: 'Compta & Achats', onglet: 'achats' }, { nom: 'Direction technique', onglet: 'direction_technique' }

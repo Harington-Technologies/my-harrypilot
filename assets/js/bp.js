@@ -107,10 +107,10 @@
   }
 
   function somme(l) {
-    var s = { jours: 0, ca: 0, cout: 0, marge: 0, coutProd: 0, achats: 0, caProd: 0 };
+    var s = { jours: 0, ca: 0, cout: 0, marge: 0, coutProd: 0, achats: 0, rfa: 0, caProd: 0 };
     l.forEach(function (x) {
       s.ca += x.ca || 0; s.cout += x.cout || 0; s.marge += x.marge || 0;
-      if (x.nature_ligne === 'collaborateur') { s.jours += x.jours || 0; s.coutProd += x.cout || 0; } else s.achats += x.cout || 0;
+      if (x.nature_ligne === 'collaborateur') { s.jours += x.jours || 0; s.coutProd += x.cout || 0; } else if (x.nature_ligne === 'rfa') s.rfa += x.cout || 0; else s.achats += x.cout || 0;
     });
     return s;
   }
@@ -128,7 +128,7 @@
     var nbAff = Object.keys(grouper(lignes, function (l) { return l.affaire; })).length;
     var html = '<div class="grille">' +
       tuile('CA production', eur(s.ca), n0(s.jours) + ' jours') +
-      tuile('Coût', eur(s.cout), 'dont achats ' + eur(s.achats)) +
+      tuile('Coût', eur(s.cout), 'dont achats ' + eur(s.achats) + (s.rfa ? ' · RFA ' + eur(s.rfa) : '')) +
       tuile('Marge', eur(s.marge), tx(s.marge, s.ca) + ' du CA', s.marge < 0 ? 'alerte' : '') +
       tuile('PV moyen / jour', parJour(s.ca, s.jours), 'coût / jour ' + parJour(s.cout, s.jours) + ' achats compris') +
       tuile('Marge / jour', parJour(s.marge, s.jours), 'achats compris') +
@@ -140,7 +140,7 @@
     if (!etat.com && !etat.agence) html += tableAgences(lignes);
     if (!etat.com) html += tableCommerciaux(lignes);
     html += tableAffaires(lignes);
-    html += '<p class="source">Source : VSA, production mensuelle (mois du CRA) et factures fournisseurs. Coût par jour : PRJ pour un salarié, prix d\'achat pour un sous-traitant, prix facturé par l\'entité pour les collaborateurs du groupe. Les affaires miroirs intragroupe (I01_…) et celles de l\'équipe ADV (Zakia Chafai, charges internes) sont écartées. Les achats ajoutent les charges externes rattachées à l\'affaire (régularisations, apports d\'affaires, achats). New business : affaire créée en ' + etat.annee + ' (hors affaires Mecalux recréées par projet).</p>';
+    html += '<p class="source">Source : VSA, production mensuelle (mois du CRA) et factures fournisseurs. Coût par jour : PRJ pour un salarié, prix d\'achat pour un sous-traitant, prix facturé par l\'entité pour les collaborateurs du groupe. Les affaires miroirs intragroupe (I01_…) et celles de l\'équipe ADV (Zakia Chafai, charges internes) sont écartées. Les achats ajoutent les charges externes rattachées à l\'affaire (régularisations, apports d\'affaires, achats), et les remises de fin d\'année (RFA) sont déduites au taux de chaque client sur le CA produit. New business : affaire créée en ' + etat.annee + ' (hors affaires Mecalux recréées par projet).</p>';
     $('contenu').innerHTML = html;
     brancher();
   }
@@ -267,6 +267,9 @@
           var c = somme(col[n]), ext = col[n][0].externe;
           return '<tr class="detail"><td>' + esc(n) + (ext ? ' <span class="etiquette">externe</span>' : '') + '</td><td>' + n0(c.jours) + '</td><td>' + parJour(c.ca, c.jours) + '</td><td>' + parJour(c.cout, c.jours) + '</td><td' + classeMarge(c.marge) + '>' + parJour(c.marge, c.jours) + '</td><td>' + eur(c.ca) + '</td><td>' + eur(c.cout) + '</td><td' + classeMarge(c.marge) + '>' + eur(c.marge) + '</td><td>' + tx(c.marge, c.ca) + '</td></tr>';
         }).join('');
+        var rfa = somme(a.lignes.filter(function (y) { return y.nature_ligne === 'rfa'; }));
+        var lib = (a.lignes.find(function (y) { return y.nature_ligne === 'rfa'; }) || {}).libelle;
+        if (rfa.rfa) tr += '<tr class="detail achat"><td>Remise de fin d\'année : ' + esc(lib || 'RFA') + ' du CA</td><td></td><td></td><td></td><td></td><td></td><td>' + eur(rfa.rfa) + '</td><td class="alerte">' + eur(-rfa.rfa) + '</td><td></td></tr>';
         var ach = a.lignes.filter(function (y) { return y.nature_ligne === 'achat'; });
         if (ach.length) {
           var ga = grouper(ach, function (y) { return y.libelle; });
