@@ -72,7 +72,6 @@
   var ESPACES = [
     { nom: 'Commerce', href: 'commerce/index.html', sous: [
       { nom: 'Weekly', href: 'commerce/index.html', avenir: true },
-      { nom: 'Mon report hebdo', href: 'commerce/report.html' },
       { nom: 'Mon mois', href: 'commerce/mensuel.html' },
       { nom: "Reporting de l'équipe", href: 'commerce/equipe.html', manager: true },
       { nom: 'Objectifs et primes', href: 'commerce/objectifs.html', admin: true },
