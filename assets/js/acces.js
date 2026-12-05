@@ -56,10 +56,23 @@
   async function maj(id, champs) {
     var r = await db.from('profils').update(champs).eq('id', id);
     if (r.error) { P.setStatus($('st'), P.errText(r.error), 'error'); await charger(); return; }
-    var p = etat.profils.find(function (x) { return x.id === id; });
+    var p = etat.profils.find(function (x) { return x.id === id; }), avant = p.role;
     Object.keys(champs).forEach(function (k) { p[k] = champs[k]; });
     afficher();
-    P.setStatus($('st'), 'Enregistré : ' + nom(p) + ' — ' + libelle(p.role) + (p.agence ? ' · ' + p.agence : '') + (p.actif ? '' : ' · désactivé') + '.', 'ok');
+    var valide = champs.role && avant === 'en_attente' && champs.role !== 'en_attente';
+    $('st').innerHTML = '<span class="ok">Enregistré : ' + esc(nom(p)) + ' — ' + esc(libelle(p.role)) + (p.agence ? ' · ' + esc(p.agence) : '') + (p.actif ? '' : ' · désactivé') + '.</span>' +
+      (valide ? ' <a class="bouton" href="' + mailValidation(p) + '">Prévenir ' + esc(p.prenom || nom(p)) + ' par mail</a>' : '');
+    if (valide) location.href = mailValidation(p);
+  }
+
+  // Mail de validation : ouvert dans la messagerie de l'admin, prêt à envoyer depuis sa propre adresse.
+  function mailValidation(p) {
+    var lien = location.origin + '/connexion.html';
+    var corps = 'Bonjour ' + (p.prenom || '') + ',\n\n' +
+      'Votre compte sur le portail du siège Harington est validé. Votre rôle : ' + libelle(p.role) + (p.agence ? ' (' + (etat.agences.find(function (a) { return a.code === p.agence; }) || {}).nom + ')' : '') + '.\n\n' +
+      'Vous pouvez vous connecter dès maintenant avec votre adresse e-mail et votre mot de passe :\n' + lien + '\n\n' +
+      'Bonne journée,\n';
+    return 'mailto:' + encodeURIComponent(p.email) + '?subject=' + encodeURIComponent('Votre accès au portail du siège Harington est validé') + '&body=' + encodeURIComponent(corps);
   }
 
   function brancher() {
