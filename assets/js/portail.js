@@ -120,7 +120,7 @@
           bloc += '<li><span class="inactif">' + esc(g.nom) + ' <small>bientôt</small></span></li>';
         }
       });
-      if (bloc) html += '<li class="section">' + esc(sec.section) + '</li>' + bloc;
+      html += bloc;
     });
     if (!droits.admin && !droits.codes.length) html += '<li><span class="inactif">Aucune rubrique ouverte pour votre rôle</span></li>';
     var nomAff = profil ? ([profil.prenom, profil.nom].filter(Boolean).join(' ') || profil.email) : '';
