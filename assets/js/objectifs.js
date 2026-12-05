@@ -22,7 +22,7 @@
       db.from('commerciaux').select('*').order('nom'),
       db.from('objectifs_commerciaux').select('*').eq('annee', etat.annee),
       db.from('suivi_budget').select('*').eq('annee', etat.annee).order('date_arrete', { ascending: false }),
-      db.from('signatures').select('commercial'),
+      db.from('signatures_vsa').select('commercial').eq('annee', etat.annee),
       db.from('bp_commercial_mois').select('*').eq('annee', etat.annee),
       db.from('agences').select('*'),
       db.from('agence_membres').select('agence, nom')

@@ -7,8 +7,8 @@
 <title>Cockpit — Pilotage — Portail du siège</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/css/portail.css?v=39">
-<link rel="stylesheet" href="../assets/css/pilotage.css?v=39">
+<link rel="stylesheet" href="../assets/css/portail.css?v=40">
+<link rel="stylesheet" href="../assets/css/pilotage.css?v=40">
 </head>
 <body data-racine="../">
 <div class="app">
@@ -88,13 +88,13 @@
         <div class="ligne-titre">
           <h2>Signatures du mois</h2>
           <div class="actions">
-            <label class="en-ligne"><input type="checkbox" id="sig-tout" style="min-height: 0; width: 18px; height: 18px"> Afficher les affaires CDC Mecalux et internes <span id="sig-tout-nb" class="muted"></span></label>
+            <input type="checkbox" id="sig-tout" hidden><span id="sig-tout-nb" hidden></span>
             <label class="en-ligne">Mois<input type="month" id="mois-sig"></label>
           </div>
         </div>
-        <p class="slab small muted" style="margin: 0">Marge = (TJM vente − TJM achat sous-traitant) × jours prévus. Pour un consultant interne, le coût n'est pas dans VSA : la marge reste à compléter.</p>
+        <p class="slab small muted" style="margin: 0">Signatures = nouvelles affaires VSA du mois (numéro PRJ…AAMM…), hors affaires Mecalux recréées par projet et affaires internes, au commercial du BP. Jours, CA et marge : production à date de chaque affaire (coût PRJ, achat ou prix intragroupe, achats rattachés et RFA compris).</p>
         <div class="tableau"><table>
-          <thead><tr><th>Affaire</th><th>Commercial</th><th>Client</th><th>Mission</th><th>Consultant</th><th>Début</th><th>TJM vente</th><th>TJM achat</th><th>Marge / j</th><th>Jours</th><th>CA</th><th>Marge</th></tr></thead>
+          <thead><tr><th>Affaire</th><th>Commercial</th><th>Client</th><th>Mission</th><th>Consultant</th><th>Début</th><th>PV / j</th><th>Coût / j</th><th>Marge / j</th><th>Jours produits</th><th>CA produit</th><th>Marge produite</th></tr></thead>
           <tbody id="sig-lignes"></tbody>
         </table></div>
       </div>
@@ -116,8 +116,8 @@
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="../assets/js/config.js?v=39"></script>
-<script src="../assets/js/portail.js?v=39"></script>
-<script src="../assets/js/pilotage.js?v=39"></script>
+<script src="../assets/js/config.js?v=40"></script>
+<script src="../assets/js/portail.js?v=40"></script>
+<script src="../assets/js/pilotage.js?v=40"></script>
 </body>
 </html>
