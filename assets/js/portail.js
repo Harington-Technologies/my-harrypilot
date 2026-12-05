@@ -78,8 +78,8 @@
       { nom: 'Agences', href: 'commerce/agences.html', admin: true },
       { nom: 'RFA', href: 'commerce/rfa.html', admin: true }
     ] },
-    { nom: 'Marketing' }, { nom: 'Finance', onglet: 'finance' }, { nom: 'RH', onglet: 'rh' }, { nom: 'ADV', onglet: 'adv' },
-    { nom: 'Compta & Achats', onglet: 'achats' }, { nom: 'Direction technique', onglet: 'direction_technique' }
+    { nom: 'Marketing' }, { nom: 'Finance' }, { nom: 'RH' }, { nom: 'ADV' },
+    { nom: 'Compta & Achats' }, { nom: 'Direction technique' }
   ];
   function menu(profil, page) {
     var nav = document.getElementById('nav');
