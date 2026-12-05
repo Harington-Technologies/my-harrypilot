@@ -79,7 +79,7 @@
       { nom: 'RFA', href: 'commerce/rfa.html', admin: true }
     ] },
     { nom: 'Marketing' }, { nom: 'Finance' }, { nom: 'RH' }, { nom: 'ADV' },
-    { nom: 'Compta & Achats' }, { nom: 'Direction technique' }
+    { nom: 'Compta & Achats' }, { nom: 'DT' }
   ];
   function menu(profil, page) {
     var nav = document.getElementById('nav');
