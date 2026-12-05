@@ -15,7 +15,6 @@
   <main>
     <div class="entete">
       <div><span class="muted small" id="sous-titre">Commerce</span><h1 id="titre">Weekly</h1></div>
-      <div class="actions"><a class="bouton" id="lien-report" href="report.html">Préparer mon report</a></div>
     </div>
 
     <section class="carte" aria-labelledby="t-obj">
@@ -77,7 +76,6 @@
   document.getElementById('statut-semaine').innerHTML = rep
     ? '<span class="badge ' + rep.statut + '">' + (rep.statut === 'envoye' ? 'Report envoyé' : 'Brouillon') + '</span>'
     : '<span class="badge brouillon">Report à préparer</span>';
-  document.getElementById('lien-report').href = 'report.html?semaine=' + P.iso(sem);
   var tuiles = '<div class="tuile"><span class="small muted">Marge signée</span><span class="valeur">' + P.eur(rep ? rep.marge_signee : 0) + '</span></div>';
   P.INDICATEURS.forEach(function (i) {
     var v = rep ? rep[i.cle] : 0, c = obj && i.cible ? obj[i.cible] : null;
@@ -90,7 +88,7 @@
   // Historique des 8 dernières semaines
   var h = await db.from('reports_hebdo').select('*').eq('user_id', moi.id).order('semaine', { ascending: false }).limit(8);
   var lignes = (h.data || []).map(function (x) {
-    return '<tr><td><a href="report.html?semaine=' + x.semaine + '">' + P.esc(P.semaineLabel(x.semaine).replace('Semaine du ', '')) + '</a></td><td>' + P.eur(x.marge_signee) + '</td><td>' +
+    return '<tr><td>' + P.esc(P.semaineLabel(x.semaine).replace('Semaine du ', '')) + '</td><td>' + P.eur(x.marge_signee) + '</td><td>' +
       [x.signatures, x.besoins, x.positionnements, x.rdv_decouverte, x.rdv_suivi, x.appels].map(P.n0).join('</td><td>') +
       '</td><td><span class="badge ' + x.statut + '">' + (x.statut === 'envoye' ? 'Envoyé' : 'Brouillon') + '</span></td></tr>';
   });
