@@ -162,9 +162,7 @@
   }
   // Projection 12 mois : réalisé à date + rythme moyen des 3 derniers mois sur les mois restants.
   function projection(r, cat, mois) {
-    var n = 0, s = 0;
-    for (var m = Math.max(1, mois - 2); m <= mois; m++) { s += (r.mois[m] || {})[cat] || 0; n++; }
-    return r[cat].marge + (n ? s / n : 0) * (12 - mois);
+    return P.projeter(r[cat].marge, function (m) { return (r.mois[m] || {})[cat] || 0; }, etat.annee, mois);
   }
   function arreteAuto(c, mois) {
     var r = realise(c, mois);
@@ -202,7 +200,7 @@
     }
     return contrib + '<h3 style="margin: 8px 0 0">Marge mois par mois</h3><div class="tableau"><table><thead><tr><th>Mois de production</th><th>Embarqué</th><th>New business</th><th>Total du mois</th><th>Cumul</th></tr></thead><tbody>' + h + '</tbody></table></div>' +
       '<p class="source">Réalisé calculé depuis le BP : ' + (r.agence ? 'toute l\'agence ' + esc(r.agence.nom) + ' (objectif global du directeur)' : 'portefeuille propre de ' + esc(c.nom)) +
-      ', marge de production moins les achats rattachés et les RFA, après les reports d\'affaires. Projection 12 mois : réalisé à date plus le rythme moyen des trois derniers mois sur les mois restants. Avancé à date : avance mensuelle × mois écoulés.</p>';
+      ', marge de production moins les achats rattachés et les RFA, après les reports d\'affaires. Projection 12 mois : réalisé à date plus la marge par jour ouvré des trois derniers mois, appliquée aux jours ouvrés restants (décembre compté à 15 jours travaillés). Avancé à date : avance mensuelle × mois écoulés.</p>';
   }
 
   // Rémunération variable d'un commercial pour un arrêté donné.

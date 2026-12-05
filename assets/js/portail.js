@@ -176,7 +176,32 @@
     return '<div style="position: relative"><div class="barre" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(p) + '"><span style="width: ' + p + '%"></span></div>' + repere + '</div>';
   }
 
+  // Jours ouvrés d'un mois (lundi–vendredi hors jours fériés français). Décembre compte 15 jours travaillés (congés de fin d'année).
+  var JOURS_DECEMBRE = 15;
+  function paques(a) {
+    var b = a % 19, c = Math.floor(a / 100), d = a % 100, e = Math.floor(c / 4), f = c % 4, g = Math.floor((c + 8) / 25), h = Math.floor((c - g + 1) / 3);
+    var i = (19 * b + c - e - h + 15) % 30, k = Math.floor(d / 4), l = d % 4, m = (32 + 2 * f + 2 * k - i - l) % 7, n = Math.floor((b + 11 * i + 22 * m) / 451);
+    var mois = Math.floor((i + m - 7 * n + 114) / 31), jour = ((i + m - 7 * n + 114) % 31) + 1;
+    return new Date(a, mois - 1, jour);
+  }
+  function joursOuvres(annee, mois) {
+    if (mois === 12) return JOURS_DECEMBRE;
+    var p = paques(annee), dec = function (n) { var d = new Date(p); d.setDate(d.getDate() + n); return (d.getMonth() + 1) + '-' + d.getDate(); };
+    var feries = ['1-1', '5-1', '5-8', '7-14', '8-15', '11-1', '11-11', '12-25', dec(1), dec(39), dec(50)];
+    var n = 0, fin = new Date(annee, mois, 0).getDate();
+    for (var j = 1; j <= fin; j++) { var d = new Date(annee, mois - 1, j), w = d.getDay(); if (w > 0 && w < 6 && feries.indexOf(mois + '-' + j) < 0) n++; }
+    return n;
+  }
+  // Projection de fin d'année : réalisé + marge par jour ouvré des 3 derniers mois × jours ouvrés restants.
+  function projeter(realise, margeParMois, annee, mois) {
+    var s = 0, j = 0;
+    for (var m = Math.max(1, mois - 2); m <= mois; m++) { s += margeParMois(m) || 0; j += joursOuvres(annee, m); }
+    var reste = 0; for (var r = mois + 1; r <= 12; r++) reste += joursOuvres(annee, r);
+    return realise + (j ? s / j : 0) * reste;
+  }
+
   window.PORTAIL = {
+    joursOuvres: joursOuvres, projeter: projeter,
     db: db, racine: racine, acces: acces, esc: esc, n0: n0, eur: eur, pct: pct, cap: cap,
     parse: parse, iso: iso, lundi: lundi, ajoutJours: ajoutJours, jour: jour, semaineLabel: semaineLabel, moisLabel: moisLabel,
     partAnnee: partAnnee, setStatus: setStatus, errText: errText, objectifEtCumul: objectifEtCumul, barre: barre,

@@ -101,8 +101,8 @@
     var d = photo(l, mDebut), f = photo(l, m), cu = cumul(l, m);
     var serieM = [], serieE = [], serieN = [];
     for (var i = 1; i <= m; i++) { var p = photo(l, i); serieM.push(p.marge); serieE.push(p.emb); serieN.push(p.nb); }
-    var pente = tendance(serieM), rythme = (serieM[m - 1] + (serieM[m - 2] || serieM[m - 1]) + (serieM[m - 3] || serieM[m - 1])) / 3;
-    var projection = cu.marge + rythme * (12 - m);
+    var pente = tendance(serieM);
+    var projection = P.projeter(cu.marge, function (i) { return serieM[i - 1]; }, etat.annee, m);
 
     // Objectif
     var ob = objectifDe(per), o = ob && ob.o, ot = o ? (((Number(o.marge_embarque) || 0) + (Number(o.marge_new_business) || 0)) || Number(o.marge_annuelle) || 0) : 0;
@@ -121,7 +121,7 @@
     html += '<div class="grille">' +
       tuile('Marge cumulée', eur(cu.marge), tx(cu.marge, cu.ca) + ' du CA · ' + eur(cu.ca) + ' de CA') +
       tuile('Objectif', ot ? eur(ot) : '—', ot ? 'atteinte ' + tx(cu.marge, ot) : (ob && ob.c && ob.c.profil === 'directeur_agence' && per.type === 'commercial' ? 'objectif global : voir son agence' : 'pas d\'objectif ' + etat.annee), ot && cu.marge >= ot ? 'ok' : '') +
-      tuile('Atterrissage ' + etat.annee, eur(projection), ot ? tx(projection, ot) + ' de l\'objectif' : 'rythme des 3 derniers mois', ot ? (projection >= ot ? 'ok' : 'alerte') : '') +
+      tuile('Atterrissage ' + etat.annee, eur(projection), ot ? tx(projection, ot) + ' de l\'objectif' : 'marge par jour ouvré des 3 derniers mois, décembre à 15 jours', ot ? (projection >= ot ? 'ok' : 'alerte') : '') +
       tuile('Tendance', signe(pente, eur) + ' / mois', 'pente de la marge mensuelle', classe(pente)) +
       tuile('New business', eur(cu.nb), n0(Object.keys(affNB).length) + ' affaires ' + etat.annee + ' · ' + tx(cu.nb, cu.marge) + ' de la marge') +
       '</div>';
