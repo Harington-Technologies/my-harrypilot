@@ -97,7 +97,7 @@
         '<span class="chevron" aria-hidden="true"></span></button><ul' + (ouvert ? '' : ' hidden') + '>' +
         sous.map(function (x) { return x.avenir ? '<li><span class="inactif">' + esc(x.nom) + ' <small>à venir</small></span></li>' : '<li><a href="' + racine + x.href + '"' + cur(x.href) + '>' + esc(x.nom) + '</a></li>'; }).join('') + '</ul></li>';
     };
-    if (profil && profil.role === 'admin') html += groupe('cockpit', 'Cockpit PDG', [{ nom: 'Tableau de bord', href: 'pilotage/index.html' }, { nom: 'Collaborateurs', href: 'pilotage/collaborateurs.html' }]);
+    if (profil && profil.role === 'admin') html += groupe('cockpit', 'Cockpit PDG', [{ nom: 'Tableau de bord', href: 'pilotage/index.html' }, { nom: 'Collaborateurs', href: 'pilotage/collaborateurs.html' }, { nom: 'Accès et rôles', href: 'pilotage/acces.html' }]);
     if (profil && profil.role === 'admin') html += groupe('imports', 'Imports', [{ nom: 'Imports VSA', href: 'imports/index.html' }]);
     ESPACES.forEach(function (e) {
       if (!e.href) {
@@ -111,9 +111,9 @@
     });
     var nomAff = profil ? ([profil.prenom, profil.nom].filter(Boolean).join(' ') || profil.email) : '';
     var ini = profil ? (((profil.prenom || '').charAt(0) + (profil.nom || '').charAt(0)) || profil.email.charAt(0)).toUpperCase() : '';
-    var roles = { commercial: 'Commercial', directeur: 'Directeur commercial', admin: 'Direction générale' };
+
     html += '</ul><div class="moi"><span class="avatar" aria-hidden="true">' + esc(ini) + '</span><div><strong>' + esc(nomAff) +
-      '</strong><span class="small" style="color: var(--bord)">' + esc(roles[profil && profil.role] || '') +
+      '</strong><span class="small" style="color: var(--bord)">' + esc(profil ? (profil.role === 'admin' ? 'Direction générale' : profil.libelle_role || profil.role) : '') +
       '</span><button type="button" id="deconnexion">Se déconnecter</button></div></div>';
     nav.innerHTML = html;
     nav.querySelectorAll('button.rubrique').forEach(function (b) {
@@ -147,12 +147,14 @@
     }
     var r = await db.from('profils').select('*').eq('id', session.user.id).single();
     var profil = r.data;
-    if (!profil || !profil.actif) {
-      document.querySelector('main').innerHTML = '<div class="bandeau">Votre compte n\'est pas encore activé. Contactez l\'administrateur du portail.</div>';
+    if (!profil || !profil.actif || profil.role === 'en_attente') {
+      document.querySelector('main').innerHTML = '<div class="bandeau">' + (profil && profil.actif ? 'Votre compte est en attente de validation : la direction doit vous attribuer un rôle.' : 'Votre compte n\'est pas encore activé. Contactez l\'administrateur du portail.') + '</div>';
       throw new Error('profil inactif');
     }
+    var rl = await db.from('roles').select('code, libelle').eq('code', profil.role).maybeSingle();
+    profil.libelle_role = rl.data ? rl.data.libelle : profil.role;
     menu(profil, page);
-    if (options.manager && profil.role !== 'directeur' && profil.role !== 'admin') {
+    if (options.manager && ['directeur', 'responsable_agence', 'admin'].indexOf(profil.role) < 0) {
       location.replace(racine + 'commerce/index.html');
       throw new Error('réservé');
     }
