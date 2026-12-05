@@ -71,7 +71,7 @@
   // ---------- Menu ----------
   var ESPACES = [
     { nom: 'Commerce', href: 'commerce/index.html', sous: [
-      { nom: 'Ma semaine', href: 'commerce/index.html' },
+      { nom: 'Weekly', href: 'commerce/index.html', avenir: true },
       { nom: 'Mon report hebdo', href: 'commerce/report.html' },
       { nom: 'Mon mois', href: 'commerce/mensuel.html' },
       { nom: "Reporting de l'équipe", href: 'commerce/equipe.html', manager: true },
@@ -98,7 +98,7 @@
       var ouvert = cle in ouvertes ? ouvertes[cle] : actif;
       return '<li class="groupe' + (actif ? ' actif' : '') + '"><button type="button" class="rubrique" aria-expanded="' + ouvert + '" data-cle="' + cle + '">' + esc(nom) +
         '<span class="chevron" aria-hidden="true"></span></button><ul' + (ouvert ? '' : ' hidden') + '>' +
-        sous.map(function (x) { return '<li><a href="' + racine + x.href + '"' + cur(x.href) + '>' + esc(x.nom) + '</a></li>'; }).join('') + '</ul></li>';
+        sous.map(function (x) { return x.avenir ? '<li><span class="inactif">' + esc(x.nom) + ' <small>à venir</small></span></li>' : '<li><a href="' + racine + x.href + '"' + cur(x.href) + '>' + esc(x.nom) + '</a></li>'; }).join('') + '</ul></li>';
     };
     if (profil && profil.role === 'admin') html += groupe('cockpit', 'Cockpit PDG', [{ nom: 'Tableau de bord', href: 'pilotage/index.html' }, { nom: 'Collaborateurs', href: 'pilotage/collaborateurs.html' }]);
     if (profil && profil.role === 'admin') html += groupe('imports', 'Imports', [{ nom: 'Imports VSA', href: 'imports/index.html' }]);
