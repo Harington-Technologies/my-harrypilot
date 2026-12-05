@@ -61,7 +61,7 @@
 
   async function demarrer() {
     var a = await P.acces('pilotage/collaborateurs.html');
-    if (a.profil.role !== 'admin') { location.replace(P.racine + 'commerce/index.html'); return; }
+    if (!P.peutVoir('cockpit.collaborateurs')) { P.refus(); return; }
     $('filtre').addEventListener('change', afficher);
     $('cherche').addEventListener('input', afficher);
     $('form').addEventListener('submit', enregistrer);

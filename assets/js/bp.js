@@ -312,7 +312,7 @@
 
   async function demarrer() {
     var a = await P.acces('commerce/bp.html');
-    if (a.profil.role !== 'admin') { location.replace(P.racine + 'commerce/index.html'); return; }
+    if (!P.peutVoir('commerce.bp')) { P.refus(); return; }
     var an = new Date().getFullYear(), sel = $('annee');
     for (var y = an - 1; y <= an + 1; y++) sel.insertAdjacentHTML('beforeend', '<option' + (y === an ? ' selected' : '') + '>' + y + '</option>');
     sel.addEventListener('change', function () { etat.annee = Number(sel.value); etat.ouvertes = {}; charger(); });

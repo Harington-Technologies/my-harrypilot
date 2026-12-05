@@ -466,7 +466,7 @@
   // ======================= Démarrage =======================
   async function demarrer() {
     var a = await P.acces('pilotage/index.html', { admin: true });
-    if (a.profil.role !== 'admin') { location.replace(P.racine + 'commerce/index.html'); return; }
+    if (!P.peutVoir('cockpit.tableau')) { P.refus(); return; }
     var q = new URLSearchParams(location.search).get('semaine');
     etat.semaine = P.lundi(q || new Date());
     $('semaine').value = P.iso(etat.semaine);

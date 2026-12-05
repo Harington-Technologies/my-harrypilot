@@ -240,7 +240,7 @@
 
   async function demarrer() {
     var a = await P.acces('commerce/bilan.html');
-    if (a.profil.role !== 'admin') { location.replace(P.racine + 'commerce/index.html'); return; }
+    if (!P.peutVoir('commerce.bilan')) { P.refus(); return; }
     var an = new Date().getFullYear(), sel = $('annee');
     for (var y = an - 1; y <= an + 1; y++) sel.insertAdjacentHTML('beforeend', '<option' + (y === an ? ' selected' : '') + '>' + y + '</option>');
     sel.addEventListener('change', function () { etat.annee = Number(sel.value); etat.mois = 0; charger(); });

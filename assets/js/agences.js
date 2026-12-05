@@ -59,7 +59,7 @@
 
   async function demarrer() {
     var a = await P.acces('commerce/agences.html');
-    if (a.profil.role !== 'admin') { location.replace(P.racine + 'commerce/index.html'); return; }
+    if (!P.peutVoir('commerce.agences')) { P.refus(); return; }
     await charger();
   }
   demarrer().catch(function (e) { if (!/non connecté|non configuré|profil inactif|réservé/.test(e.message)) console.error(e); });

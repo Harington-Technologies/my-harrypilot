@@ -75,3 +75,7 @@ table.bp tr.groupe td { background: var(--fond); font-weight: 600; border-top: 2
 form.bareme table { width: auto; min-width: 0; }
 form.bareme td, form.bareme th { padding: 6px 12px 6px 0; }
 [data-bareme] { white-space: normal; text-align: left; }
+table.matrice th:not(:first-child) { white-space: normal; font-size: 11px; text-align: center; min-width: 76px; vertical-align: bottom; }
+table.matrice td:not(:first-child) { text-align: center; }
+table.matrice input[type=checkbox] { width: 18px; height: 18px; min-height: 0; }
+table.matrice tr.groupe td { background: var(--fond); font-weight: 600; }

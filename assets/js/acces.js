@@ -3,15 +3,17 @@
   'use strict';
   var P = window.PORTAIL, db = P.db, esc = P.esc;
   var $ = function (id) { return document.getElementById(id); };
-  var etat = { moi: null, profils: [], roles: [], agences: [], filtre: '', role: '' };
+  var etat = { moi: null, profils: [], roles: [], agences: [], droits: {}, filtre: '', role: '' };
   var AVEC_AGENCE = ['responsable_agence', 'commercial'];
 
   async function charger() {
     var r = await Promise.all([
       db.from('profils').select('*').order('nom'),
       db.from('roles').select('*').order('ordre'),
-      db.from('agences').select('code, nom').order('ordre')
+      db.from('agences').select('code, nom').order('ordre'),
+      db.from('acces_rubriques').select('role, rubrique')
     ]);
+    etat.droits = {}; (r[3].data || []).forEach(function (x) { etat.droits[x.role + '|' + x.rubrique] = true; });
     if (r[0].error) { $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(r[0].error)) + '</div>'; return; }
     etat.profils = r[0].data || []; etat.roles = r[1].data || []; etat.agences = r[2].data || [];
     afficher();
@@ -46,11 +48,34 @@
     html += '<div class="carte"><h2>Ajouter une personne</h2><p class="small" style="margin: 0">Chaque personne crée elle-même son compte depuis la page de connexion du portail, avec son adresse Harington (@harington.fr, @harington.eu ou @harington-it.fr). Le compte apparaît ici « en attente de validation », sans aucun accès, jusqu\'à ce que vous lui attribuiez un rôle.</p>' +
       '<p class="small" style="margin: 8px 0 0">Lien à envoyer : <a href="' + esc(location.origin) + '/connexion.html">' + esc(location.origin) + '/connexion.html</a></p></div>';
 
+    html += matrice();
     html += '<div class="carte"><h2>Rôles</h2><div class="tableau"><table><thead><tr><th>Rôle</th><th>Espace</th><th>Accès</th><th>Comptes</th></tr></thead><tbody>' +
       etat.roles.map(function (x) { return '<tr><td>' + esc(x.libelle) + '</td><td>' + esc(x.espace || '—') + '</td><td style="white-space: normal">' + esc(x.description || '') + '</td><td>' + (parRole[x.code] || 0) + '</td></tr>'; }).join('') +
-      '</tbody></table></div><p class="source">Aujourd\'hui, seules les pages de la direction (cockpit, imports, commerce) sont ouvertes, et elles sont réservées au rôle admin. Les espaces des autres rôles s\'ouvriront au fur et à mesure ; les rôles attribués dès maintenant serviront à les ouvrir aux bonnes personnes.</p></div>';
+      '</tbody></table></div><p class="source">Ce que chaque rôle voit se règle dans « Rubriques visibles par rôle » ci-dessus.</p></div>';
     $('contenu').innerHTML = html;
     brancher();
+  }
+
+  // Matrice rubriques × rôles : coche = la rubrique apparaît dans le menu du rôle et ses pages lui sont ouvertes en lecture.
+  function matrice() {
+    var roles = etat.roles.filter(function (x) { return x.code !== 'admin' && x.code !== 'en_attente'; });
+    var lignes = [];
+    P.MENU.forEach(function (sec) {
+      sec.groupes.forEach(function (g) {
+        if (g.sous) { lignes.push({ titre: g.nom }); g.sous.forEach(function (x) { lignes.push(x); }); }
+        else lignes.push(g);
+      });
+    });
+    return '<div class="carte"><h2>Rubriques visibles par rôle</h2><p class="small muted" style="margin: 0">Cochez les rubriques que chaque rôle voit dans son menu. La direction générale (admin) voit tout. Les rubriques « admin » ne peuvent pas être ouvertes à d\'autres rôles ; les rubriques « bientôt » ou « à venir » apparaîtront grisées jusqu\'à leur ouverture.</p>' +
+      '<div class="tableau"><table class="matrice"><thead><tr><th>Rubrique</th>' + roles.map(function (x) { return '<th title="' + esc(x.libelle) + '">' + esc(x.libelle) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      lignes.map(function (l) {
+        if (l.titre) return '<tr class="groupe"><td colspan="' + (roles.length + 1) + '">' + esc(l.titre) + '</td></tr>';
+        return '<tr><td>' + esc(l.nom) + (l.adminSeul ? ' <span class="etiquette">admin</span>' : l.bientot ? ' <span class="etiquette">bientôt</span>' : l.avenir ? ' <span class="etiquette">à venir</span>' : '') + '</td>' +
+          roles.map(function (x) {
+            return '<td>' + (l.adminSeul ? '<span class="muted">—</span>' : '<input type="checkbox" data-role="' + x.code + '" data-rubrique="' + l.code + '"' + (etat.droits[x.code + '|' + l.code] ? ' checked' : '') + ' aria-label="' + esc(l.nom) + ' pour ' + esc(x.libelle) + '">') + '</td>';
+          }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div><p class="status" role="status" id="st-matrice"></p>' +
+      '<p class="source">Une rubrique cochée ouvre ses pages en lecture : le rôle voit les chiffres de toute l\'entreprise (pas encore filtrés sur son agence ou son portefeuille). Les modifications (objectifs, agences, RFA, imports) restent réservées à l\'admin.</p></div>';
   }
 
   async function maj(id, champs) {
@@ -82,6 +107,15 @@
       r.addEventListener('change', function () { var ch = { role: r.value }; if (AVEC_AGENCE.indexOf(r.value) < 0) ch.agence = null; maj(id, ch); });
       if (a) a.addEventListener('change', function () { maj(id, { agence: a.value || null }); });
       c.addEventListener('change', function () { maj(id, { actif: c.checked }); });
+    });
+    document.querySelectorAll('input[data-rubrique]').forEach(function (c) {
+      c.addEventListener('change', async function () {
+        var k = { role: c.dataset.role, rubrique: c.dataset.rubrique };
+        var r = c.checked ? await db.from('acces_rubriques').insert(k) : await db.from('acces_rubriques').delete().eq('role', k.role).eq('rubrique', k.rubrique);
+        if (r.error) { c.checked = !c.checked; P.setStatus($('st-matrice'), P.errText(r.error), 'error'); return; }
+        etat.droits[k.role + '|' + k.rubrique] = c.checked;
+        P.setStatus($('st-matrice'), (c.checked ? 'Ouvert : ' : 'Retiré : ') + c.getAttribute('aria-label') + '.', 'ok');
+      });
     });
     $('f-role').addEventListener('change', function () { etat.role = this.value; afficher(); });
     var t = $('f-texte');

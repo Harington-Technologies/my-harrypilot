@@ -69,22 +69,35 @@
   }
 
   // ---------- Menu ----------
-  var ESPACES = [
-    { nom: 'Commerce', href: 'commerce/index.html', sous: [
-      { nom: 'Weekly', href: 'commerce/index.html', avenir: true },
-      { nom: 'Objectifs et primes', href: 'commerce/objectifs.html', admin: true },
-      { nom: 'BP', href: 'commerce/bp.html', admin: true },
-      { nom: 'Bilan', href: 'commerce/bilan.html', admin: true },
-      { nom: 'Agences', href: 'commerce/agences.html', admin: true },
-      { nom: 'RFA', href: 'commerce/rfa.html', admin: true }
+  // Rubriques du portail : « code » sert à l'affectation par rôle (page Accès et rôles). « adminSeul » : jamais ouvert aux autres rôles.
+  var MENU = [
+    { section: 'Direction', groupes: [
+      { cle: 'cockpit', nom: 'Cockpit PDG', sous: [
+        { code: 'cockpit.tableau', nom: 'Tableau de bord', href: 'pilotage/index.html' },
+        { code: 'cockpit.collaborateurs', nom: 'Collaborateurs', href: 'pilotage/collaborateurs.html' },
+        { code: 'cockpit.imports', nom: 'Imports VSA', href: 'imports/index.html', adminSeul: true },
+        { code: 'cockpit.acces', nom: 'Accès et rôles', href: 'pilotage/acces.html', adminSeul: true }
+      ] }
     ] },
-    { nom: 'Marketing' }, { nom: 'Finance' }, { nom: 'RH' }, { nom: 'ADV' },
-    { nom: 'Achats' }, { nom: 'DT' }
+    { section: 'Espaces', groupes: [
+      { cle: 'commerce', nom: 'Commerce', sous: [
+        { code: 'commerce.weekly', nom: 'Weekly', href: 'commerce/index.html', avenir: true },
+        { code: 'commerce.objectifs', nom: 'Objectifs et primes', href: 'commerce/objectifs.html' },
+        { code: 'commerce.bp', nom: 'BP', href: 'commerce/bp.html' },
+        { code: 'commerce.bilan', nom: 'Bilan', href: 'commerce/bilan.html' },
+        { code: 'commerce.agences', nom: 'Agences', href: 'commerce/agences.html' },
+        { code: 'commerce.rfa', nom: 'RFA', href: 'commerce/rfa.html' }
+      ] },
+      { code: 'marketing', nom: 'Marketing', bientot: true }, { code: 'finance', nom: 'Finance', bientot: true }, { code: 'rh', nom: 'RH', bientot: true },
+      { code: 'adv', nom: 'ADV', bientot: true }, { code: 'achats', nom: 'Achats', bientot: true }, { code: 'dt', nom: 'DT', bientot: true }
+    ] }
   ];
+  var droits = { admin: false, codes: [] };
+  function refus() { document.querySelector('main').innerHTML = '<div class="bandeau">Cette page n\'est pas ouverte à votre rôle. Demandez l\'accès à la direction.</div>'; }
+  function peutVoir(code) { return droits.admin || droits.codes.indexOf(code) >= 0; }
   function menu(profil, page) {
     var nav = document.getElementById('nav');
     if (!nav) return;
-    var manager = profil && (profil.role === 'directeur' || profil.role === 'admin');
     var cur = function (h) { return h === page ? ' aria-current="page"' : ''; };
     var html = '<div class="marque"><img src="' + racine + 'logo-harington.png" alt="Harington"><span>Portail du siège</span></div><ul class="menu">';
     // Rubriques repliables : un clic déplie les sous-rubriques, un second clic les cache. La rubrique de la page courante est ouverte.
@@ -97,19 +110,19 @@
         '<span class="chevron" aria-hidden="true"></span></button><ul' + (ouvert ? '' : ' hidden') + '>' +
         sous.map(function (x) { return x.avenir ? '<li><span class="inactif">' + esc(x.nom) + ' <small>à venir</small></span></li>' : '<li><a href="' + racine + x.href + '"' + cur(x.href) + '>' + esc(x.nom) + '</a></li>'; }).join('') + '</ul></li>';
     };
-    if (profil && profil.role === 'admin') html += '<li class="section">Direction</li>';
-    if (profil && profil.role === 'admin') html += groupe('cockpit', 'Cockpit PDG', [{ nom: 'Tableau de bord', href: 'pilotage/index.html' }, { nom: 'Collaborateurs', href: 'pilotage/collaborateurs.html' }, { nom: 'Imports VSA', href: 'imports/index.html' }, { nom: 'Accès et rôles', href: 'pilotage/acces.html' }]);
-    html += '<li class="section">Espaces</li>';
-    ESPACES.forEach(function (e) {
-      if (!e.href) {
-        // Pour l'admin, les fonctions sans espace dédié ouvrent leur onglet du cockpit.
-        if (e.onglet && profil && profil.role === 'admin') { html += '<li><a href="' + racine + 'pilotage/index.html?onglet=' + e.onglet + '">' + esc(e.nom) + '</a></li>'; return; }
-        html += '<li><span class="inactif">' + esc(e.nom) + ' <small>bientôt</small></span></li>'; return;
-      }
-      html += groupe(e.nom.toLowerCase(), e.nom, e.sous.filter(function (x) {
-        return !(x.manager && !manager) && !(x.admin && !(profil && profil.role === 'admin'));
-      }));
+    MENU.forEach(function (sec) {
+      var bloc = '';
+      sec.groupes.forEach(function (g) {
+        if (g.sous) {
+          var vis = g.sous.filter(function (x) { return x.adminSeul ? droits.admin : peutVoir(x.code); });
+          if (vis.length) bloc += groupe(g.cle, g.nom, vis);
+        } else if (peutVoir(g.code)) {
+          bloc += '<li><span class="inactif">' + esc(g.nom) + ' <small>bientôt</small></span></li>';
+        }
+      });
+      if (bloc) html += '<li class="section">' + esc(sec.section) + '</li>' + bloc;
     });
+    if (!droits.admin && !droits.codes.length) html += '<li><span class="inactif">Aucune rubrique ouverte pour votre rôle</span></li>';
     var nomAff = profil ? ([profil.prenom, profil.nom].filter(Boolean).join(' ') || profil.email) : '';
     var ini = profil ? (((profil.prenom || '').charAt(0) + (profil.nom || '').charAt(0)) || profil.email.charAt(0)).toUpperCase() : '';
 
@@ -154,6 +167,8 @@
     }
     var rl = await db.from('roles').select('code, libelle').eq('code', profil.role).maybeSingle();
     profil.libelle_role = rl.data ? rl.data.libelle : profil.role;
+    droits.admin = profil.role === 'admin';
+    if (!droits.admin) { var dr = await db.from('acces_rubriques').select('rubrique').eq('role', profil.role); droits.codes = (dr.data || []).map(function (x) { return x.rubrique; }); }
     menu(profil, page);
     if (options.manager && ['directeur', 'responsable_agence', 'admin'].indexOf(profil.role) < 0) {
       location.replace(racine + 'commerce/index.html');
@@ -204,7 +219,7 @@
   }
 
   window.PORTAIL = {
-    joursOuvres: joursOuvres, projeter: projeter,
+    joursOuvres: joursOuvres, projeter: projeter, peutVoir: peutVoir, refus: refus, MENU: MENU,
     db: db, racine: racine, acces: acces, esc: esc, n0: n0, eur: eur, pct: pct, cap: cap,
     parse: parse, iso: iso, lundi: lundi, ajoutJours: ajoutJours, jour: jour, semaineLabel: semaineLabel, moisLabel: moisLabel,
     partAnnee: partAnnee, setStatus: setStatus, errText: errText, objectifEtCumul: objectifEtCumul, barre: barre,
