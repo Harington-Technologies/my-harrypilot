@@ -14,27 +14,30 @@ h1 { font-size: 30px; } h2 { font-size: 20px; } h3 { font-size: 16px; }
 .small { font-size: 13px; }
 
 .app { display: flex; flex-wrap: wrap; min-height: 100vh; }
-.nav { flex: 0 0 200px; width: 200px; background: var(--bleu); color: #fff; padding: 20px 10px; display: flex; flex-direction: column; gap: 18px; font-size: 14px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.nav { flex: 0 0 200px; width: 200px; background: var(--bleu); color: #fff; padding: 18px 10px; display: flex; flex-direction: column; gap: 14px; font-size: 13px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .nav .marque { padding: 0 10px; display: flex; flex-direction: column; gap: 10px; }
 .nav .marque img { width: 104px; height: auto; }
 .nav .marque span { font-size: 12px; color: var(--bord); }
-.nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.nav ul ul { padding-left: 10px; margin: 2px 0 6px; }
-.nav a, .nav .inactif, .nav .rubrique { display: flex; align-items: center; min-height: 38px; padding: 0 10px; border-radius: 8px; color: var(--trait); text-decoration: none; }
-.nav .rubrique { width: 100%; background: none; border: 0; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; justify-content: space-between; text-align: left; }
+.nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.nav li.section { margin: 12px 10px 4px; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #8A9BBA; }
+.nav li.section:first-child { margin-top: 0; }
+.nav ul ul { margin: 2px 0 6px 14px; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.15); }
+.nav a, .nav .inactif, .nav .rubrique { display: flex; align-items: center; min-height: 32px; padding: 0 10px; border-radius: 8px; color: var(--trait); text-decoration: none; }
+.nav .rubrique { width: 100%; background: none; border: 0; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; justify-content: space-between; text-align: left; }
 .nav .rubrique:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .nav .groupe.actif > .rubrique { color: #fff; font-weight: 600; }
 .nav .chevron { width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; flex: none; margin-left: 8px; }
 .nav .rubrique[aria-expanded="true"] .chevron { transform: rotate(45deg); }
-.nav ul ul a { min-height: 34px; font-size: 13px; color: var(--bord); }
+.nav ul ul a { min-height: 28px; font-size: 12px; color: var(--bord); padding: 0 8px; }
 .nav a:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .nav a[aria-current="page"] { background: var(--bleu-actif); color: #fff; font-weight: 600; }
-.nav .inactif { color: #9FAEC8; cursor: default; justify-content: space-between; }
-.nav .inactif small { font-size: 10px; }
+.nav .inactif { color: #8A9BBA; cursor: default; justify-content: space-between; font-size: 12.5px; min-height: 28px; }
+.nav ul ul .inactif { font-size: 12px; padding: 0 8px; }
+.nav .inactif small { font-size: 9px; opacity: 0.8; }
 .nav .moi { margin-top: auto; padding: 0 6px; display: flex; align-items: center; gap: 10px; }
-.nav .avatar { width: 36px; height: 36px; border-radius: 18px; background: #EBD6DD; color: var(--texte); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex: none; }
+.nav .avatar { width: 32px; height: 32px; border-radius: 16px; background: #EBD6DD; color: var(--texte); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex: none; }
 .nav .moi div { display: flex; flex-direction: column; min-width: 0; }
-.nav .moi strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.nav .moi strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
 .nav .moi button { background: none; border: 0; padding: 0; color: var(--bord); font: inherit; font-size: 12px; text-align: left; cursor: pointer; text-decoration: underline; }
 
 main { flex: 1 1 560px; min-width: 0; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 24px; }

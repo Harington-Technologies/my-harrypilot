@@ -97,8 +97,10 @@
         '<span class="chevron" aria-hidden="true"></span></button><ul' + (ouvert ? '' : ' hidden') + '>' +
         sous.map(function (x) { return x.avenir ? '<li><span class="inactif">' + esc(x.nom) + ' <small>à venir</small></span></li>' : '<li><a href="' + racine + x.href + '"' + cur(x.href) + '>' + esc(x.nom) + '</a></li>'; }).join('') + '</ul></li>';
     };
+    if (profil && profil.role === 'admin') html += '<li class="section">Direction</li>';
     if (profil && profil.role === 'admin') html += groupe('cockpit', 'Cockpit PDG', [{ nom: 'Tableau de bord', href: 'pilotage/index.html' }, { nom: 'Collaborateurs', href: 'pilotage/collaborateurs.html' }, { nom: 'Accès et rôles', href: 'pilotage/acces.html' }]);
     if (profil && profil.role === 'admin') html += groupe('imports', 'Imports', [{ nom: 'Imports VSA', href: 'imports/index.html' }]);
+    html += '<li class="section">Espaces</li>';
     ESPACES.forEach(function (e) {
       if (!e.href) {
         // Pour l'admin, les fonctions sans espace dédié ouvrent leur onglet du cockpit.
