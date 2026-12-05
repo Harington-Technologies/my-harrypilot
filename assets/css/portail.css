@@ -90,3 +90,4 @@ tr.total td { font-weight: 600; border-bottom: 0; }
 .connexion img { width: 150px; align-self: center; }
 .cache { display: none !important; }
 .nav ul[hidden] { display: none; }
+.champs label, .champs input { min-width: 0; }
