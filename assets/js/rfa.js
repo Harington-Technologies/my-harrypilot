@@ -11,8 +11,10 @@
   }
   function aRfa(k) { return bareme(k).some(function (p) { return p.taux > 0; }); }
   // RFA progressive : chaque tranche de CA est remisée à son taux.
+  function premierEuro(k) { return etat.taux[k] && etat.taux[k].mode === 'premier_euro'; }
   function montant(k, ca) {
     var b = bareme(k), total = 0;
+    if (premierEuro(k)) { var t = 0; b.forEach(function (p) { if (p.de <= ca) t = p.taux; }); return t / 100 * ca; }
     b.forEach(function (p, i) { var haut = i + 1 < b.length ? b[i + 1].de : Infinity; total += p.taux / 100 * Math.max(0, Math.min(ca, haut) - p.de); });
     return total;
   }
@@ -50,7 +52,7 @@
       etat.clients.filter(function (c) { return !f || c.nom.toLowerCase().indexOf(f) >= 0; }).map(function (c) {
         var x = etat.taux[c.k], tx = x ? Number(x.taux) : null, pal = etat.paliers[c.k], m = montant(c.k, c.ca);
         var cellTaux = pal && pal.length
-          ? '<button type="button" class="lien" data-bareme="' + esc(c.k) + '">Barème : ' + pal.map(function (p) { return p.taux + ' %'; }).join(' → ') + '</button>'
+          ? '<button type="button" class="lien" data-bareme="' + esc(c.k) + '">Barème' + (premierEuro(c.k) ? ' dès le 1er € : ' : ' progressif : ') + pal.map(function (p) { return p.taux + ' %'; }).join(' → ') + '</button>'
           : '<input style="width: 90px" type="number" min="0" max="100" step="0.1" name="taux" value="' + (tx == null ? '' : tx) + '" aria-label="Taux RFA ' + esc(c.nom) + '"> <button type="button" class="lien" data-bareme="' + esc(c.k) + '">barème</button>';
         var ligne = '<tr data-client="' + esc(c.nom) + '"><td>' + esc(c.nom) + '</td><td>' + eur(c.ca) + '</td><td>' + cellTaux + '</td>' +
           '<td>' + (m ? eur(m) + ' <span class="muted small">(' + (c.ca ? (m / c.ca * 100).toFixed(2).replace('.', ',') : '0') + ' %)</span>' : '—') + '</td>' +
@@ -112,7 +114,7 @@
         corps.querySelectorAll('tr').forEach(function (tr) { var d = tr.querySelector('[name=de]').value, t = tr.querySelector('[name=tx]').value; if (d !== '' && t !== '') rows.push({ annee: etat.annee, client: nom, de: Number(d), taux: Number(t) }); });
         var r = await db.from('rfa_paliers').delete().eq('annee', etat.annee).eq('client', nom);
         if (!r.error && rows.length > 1) r = await db.from('rfa_paliers').insert(rows);
-        if (!r.error) r = await db.from('rfa_clients').upsert({ annee: etat.annee, client: nom, taux: rows.length === 1 ? rows[0].taux : 0, commentaire: (etat.taux[cle(nom)] || {}).commentaire || null, maj_le: new Date().toISOString() }, { onConflict: 'annee,client' });
+        if (!r.error) r = await db.from('rfa_clients').upsert({ annee: etat.annee, client: nom, taux: rows.length === 1 ? rows[0].taux : 0, mode: f.querySelector('[name=mode]').value, commentaire: (etat.taux[cle(nom)] || {}).commentaire || null, maj_le: new Date().toISOString() }, { onConflict: 'annee,client' });
         if (r.error) { bandeau(P.errText(r.error)); return; }
         etat.ouvert = ''; await charger();
       });
