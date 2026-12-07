@@ -28,6 +28,10 @@
     (r.data || []).forEach(function (l) { var k = cle(l.client); noms[k] = l.client; ca[k] = (ca[k] || 0) + Number(l.ca || 0); });
     etat.tous = Object.keys(noms).sort().map(function (k) { return noms[k]; });
     etat.ca = ca;
+    // Clients rattachés au contrat d'un autre (ex. YSL dans Kering) : leur CA s'ajoute à celui du client du contrat.
+    var rt = await db.from('rfa_rattachements').select('*').eq('annee', etat.annee);
+    etat.rattaches = {};
+    (rt.data || []).forEach(function (x) { var kc = cle(x.client_contrat), kr = cle(x.client); (etat.rattaches[kc] = etat.rattaches[kc] || []).push({ nom: x.client, ca: ca[kr] || 0 }); ca[kc] = (ca[kc] || 0) + (ca[kr] || 0); });
     var t = await db.from('rfa_clients').select('*').eq('annee', etat.annee);
     var pl = await db.from('rfa_paliers').select('*').eq('annee', etat.annee).order('de');
     etat.paliers = {};
@@ -54,7 +58,7 @@
         var cellTaux = pal && pal.length
           ? '<button type="button" class="lien" data-bareme="' + esc(c.k) + '">Barème' + (premierEuro(c.k) ? ' dès le 1er € : ' : ' progressif : ') + pal.map(function (p) { return p.taux + ' %'; }).join(' → ') + '</button>'
           : '<input style="width: 90px" type="number" min="0" max="100" step="0.1" name="taux" value="' + (tx == null ? '' : tx) + '" aria-label="Taux RFA ' + esc(c.nom) + '"> <button type="button" class="lien" data-bareme="' + esc(c.k) + '">barème</button>';
-        var ligne = '<tr data-client="' + esc(c.nom) + '"><td>' + esc(c.nom) + '</td><td>' + eur(c.ca) + '</td><td>' + cellTaux + '</td>' +
+        var ligne = '<tr data-client="' + esc(c.nom) + '"><td>' + esc(c.nom) + (etat.rattaches[c.k] ? '<span class="note">+ ' + etat.rattaches[c.k].map(function (r) { return esc(r.nom); }).join(', ') + ' (même contrat)</span>' : '') + '</td><td>' + eur(c.ca) + (etat.rattaches[c.k] ? '<span class="note">dont ' + etat.rattaches[c.k].map(function (r) { return eur(r.ca); }).join(' + ') + '</span>' : '') + '</td><td>' + cellTaux + '</td>' +
           '<td>' + (m ? eur(m) + ' <span class="muted small">(' + (c.ca ? (m / c.ca * 100).toFixed(2).replace('.', ',') : '0') + ' %)</span>' : '—') + '</td>' +
           '<td><input style="width: 220px" name="commentaire" value="' + esc(x && x.commentaire || '') + '" placeholder="Palier, contrat…" aria-label="Commentaire ' + esc(c.nom) + '"></td>' +
           '<td>' + (x || (pal && pal.length) ? '<button type="button" class="lien" data-suppr="' + esc(c.k) + '">supprimer</button>' : '') + '</td></tr>';
