@@ -60,7 +60,7 @@
           '<td>' + (x || (pal && pal.length) ? '<button type="button" class="lien" data-suppr="' + esc(c.k) + '">supprimer</button>' : '') + '</td></tr>';
         if (etat.ouvert === c.k) {
           var lignes = (pal && pal.length ? pal : [{ de: 0, taux: tx || 0 }]);
-          ligne += '<tr class="detail"><td colspan="6"><form class="bareme" data-client="' + esc(c.nom) + '"><p class="small muted">Chaque tranche de CA annuel, à partir du seuil, est remisée à son taux (barème progressif).</p>' +
+          ligne += '<tr class="detail"><td colspan="6"><form class="bareme" data-client="' + esc(c.nom) + '"><label>Application<select name="mode"><option value="progressif"' + (premierEuro(c.k) ? '' : ' selected') + '>Progressive : chaque tranche à son taux</option><option value="premier_euro"' + (premierEuro(c.k) ? ' selected' : '') + '>Dès le premier euro : le taux de la tranche atteinte sur tout le CA</option></select></label>' +
             '<table><thead><tr><th>À partir de (€ HT)</th><th>Taux (%)</th><th></th></tr></thead><tbody>' +
             lignes.map(function (p) { return '<tr><td><input name="de" type="number" min="0" step="1000" value="' + p.de + '" style="width: 140px"></td><td><input name="tx" type="number" min="0" max="100" step="0.1" value="' + p.taux + '" style="width: 90px"></td><td><button type="button" class="lien" data-moins>retirer</button></td></tr>'; }).join('') +
             '</tbody></table><div class="actions"><button type="button" class="bouton secondaire" data-plus>Ajouter une tranche</button><button class="bouton">Enregistrer le barème</button><button type="button" class="bouton secondaire" data-fermer>Fermer</button></div></form></td></tr>';
