@@ -50,7 +50,7 @@
     var noms = {};
     etat.lignes.forEach(function (l) { if (l.nature_ligne === 'collaborateur' && l.commercial) noms[l.cle] = l.commercial; });
     var ags = etat.agences.filter(function (a) { return etat.lignes.some(function (l) { return l.agence === a.code; }); });
-    var h = '<optgroup label="Agences (objectif global du directeur)">' + ags.map(function (a) { return '<option value="A:' + esc(a.code) + '">' + esc(a.nom) + (a.directeur ? ' — ' + esc(a.directeur) : '') + '</option>'; }).join('') + '</optgroup>' +
+    var h = '<option value="S:">Toute la société</option><optgroup label="Agences (objectif global du directeur)">' + ags.map(function (a) { return '<option value="A:' + esc(a.code) + '">' + esc(a.nom) + (a.directeur ? ' — ' + esc(a.directeur) : '') + '</option>'; }).join('') + '</optgroup>' +
       '<optgroup label="Commerciaux (portefeuille propre)">' + Object.keys(noms).sort().map(function (k) { return '<option value="C:' + esc(k) + '">' + esc(joli(noms[k])) + '</option>'; }).join('') + '</optgroup>';
     $('qui').innerHTML = h;
     if (etat.qui && $('qui').querySelector('option[value="' + CSS.escape(etat.qui) + '"]')) $('qui').value = etat.qui; else etat.qui = $('qui').value;
@@ -59,6 +59,7 @@
   // ---------- Périmètre et indicateurs ----------
   function perimetre() {
     var t = etat.qui.slice(0, 1), v = etat.qui.slice(2);
+    if (t === 'S') return { type: 'societe', nom: 'Toute la société', filtre: function () { return true; } };
     if (t === 'A') {
       var a = etat.agences.find(function (x) { return x.code === v; }) || {};
       return { type: 'agence', code: v, nom: a.nom || v, directeur: a.directeur, filtre: function (l) { return l.agence === v; } };
@@ -105,7 +106,7 @@
     var projection = P.projeter(cu.marge, function (i) { return serieM[i - 1]; }, etat.annee, m);
 
     // Objectif
-    var ob = objectifDe(per), o = ob && ob.o, ot = o ? (((Number(o.marge_embarque) || 0) + (Number(o.marge_new_business) || 0)) || Number(o.marge_annuelle) || 0) : 0;
+    var ob = per.type === 'societe' ? null : objectifDe(per), o = ob && ob.o, ot = per.type === 'societe' ? objectifSociete() : o ? objTotal(o) : 0;
 
     // Mouvements
     var cliD = Object.keys(d.clients), cliF = Object.keys(f.clients);
@@ -116,7 +117,8 @@
     var colEntres = Object.keys(f.collabs).filter(function (c) { return !d.collabs[c]; }), colSortis = Object.keys(d.collabs).filter(function (c) { return !f.collabs[c]; });
 
     var titre = per.type === 'agence' ? per.nom + (per.directeur ? ' — ' + per.directeur : '') : per.nom;
-    var html = '<p class="small muted" style="margin: 0">' + esc(titre) + ' · bilan à fin ' + MOIS[m - 1] + ' ' + etat.annee + ' · ' + (per.type === 'agence' ? 'toute l\'agence' : 'portefeuille propre') + '</p>';
+    var portee = per.type === 'societe' ? 'toutes les agences et tous les commerciaux' : per.type === 'agence' ? 'toute l\'agence' : 'portefeuille propre';
+    var html = '<p class="small muted" style="margin: 0">' + esc(titre) + ' · bilan à fin ' + MOIS[m - 1] + ' ' + etat.annee + ' · ' + portee + '</p>';
 
     html += '<div class="grille">' +
       tuile('Marge cumulée', eur(cu.marge), tx(cu.marge, cu.ca) + ' du CA · ' + eur(cu.ca) + ' de CA') +
@@ -164,6 +166,7 @@
 
     // Équipe
     if (per.type === 'agence') html += equipe(l, mDebut, m);
+    if (per.type === 'societe') html += agences(l, mDebut, m);
 
     $('contenu').innerHTML = html;
   }
@@ -174,11 +177,11 @@
 
   function signaturesDe(filtre, m) { return etat.signatures.filter(function (x) { return x.mois <= m && filtre(x); }); }
   function activite(per, m) {
-    var sig = signaturesDe(per.type === 'agence' ? function (x) { return x.agence === per.code; } : function (x) { return x.cle === per.cle; }, m);
+    var sig = signaturesDe(per.type === 'societe' ? function () { return true; } : per.type === 'agence' ? function (x) { return x.agence === per.code; } : function (x) { return x.cle === per.cle; }, m);
     var prod = sig.filter(function (x) { return x.premier_mois; }), ca = 0, marge = 0;
     prod.forEach(function (x) { ca += x.ca_produit; marge += x.marge_produite; });
     var parMois = []; for (var i = 1; i <= m; i++) parMois.push(sig.filter(function (x) { return x.mois === i; }).length);
-    var noms = per.type === 'agence' ? etat.membres.filter(function (x) { return x.agence === per.code; }).map(function (x) { return x.nom; }) : [per.nom];
+    var noms = per.type === 'societe' ? etat.commerciaux.map(function (c) { return c.nom; }) : per.type === 'agence' ? etat.membres.filter(function (x) { return x.agence === per.code; }).map(function (x) { return x.nom; }) : [per.nom];
     var ids = etat.commerciaux.filter(function (c) { return noms.some(function (n) { return memeNom(n, c.nom) || memeNom(c.nom, n); }); }).map(function (c) { return c.hubspot_owner_id; });
     var act = etat.activite.filter(function (a) { return ids.indexOf(a.hubspot_owner_id) >= 0 && Number(String(a.semaine).slice(5, 7)) <= m; });
     var rdv = 0, app = 0, sem = {}; act.forEach(function (a) { rdv += Number(a.rdv) || 0; app += Number(a.appels) || 0; sem[a.semaine] = 1; });
@@ -192,13 +195,49 @@
       '</div>';
     html += '<p class="small muted" style="margin: 0">Signatures par mois : ' + parMois.map(function (n, i) { return MC[i] + ' ' + n; }).join(' · ') + '</p>';
     if (sig.length) {
-      html += '<details><summary class="small">Voir les ' + sig.length + ' signatures</summary><div class="tableau"><table><thead><tr><th>Affaire</th><th>Mois</th><th>Client</th><th>Objet</th>' + (per.type === 'agence' ? '<th>Commercial</th>' : '') + '<th>État VSA</th><th>Jours</th><th>CA produit</th><th>Marge produite</th></tr></thead><tbody>' +
+      html += '<details><summary class="small">Voir les ' + sig.length + ' signatures</summary><div class="tableau"><table><thead><tr><th>Affaire</th><th>Mois</th><th>Client</th><th>Objet</th>' + (per.type !== 'commercial' ? '<th>Commercial</th>' : '') + '<th>État VSA</th><th>Jours</th><th>CA produit</th><th>Marge produite</th></tr></thead><tbody>' +
         sig.sort(function (a, b) { return a.mois - b.mois || a.code.localeCompare(b.code); }).map(function (x) {
-          return '<tr><td>' + esc(x.code) + '</td><td>' + MC[x.mois - 1] + '</td><td>' + esc(x.client || '') + '</td><td>' + esc(x.objet || '') + '</td>' + (per.type === 'agence' ? '<td>' + esc(joli(x.commercial)) + '</td>' : '') +
+          return '<tr><td>' + esc(x.code) + '</td><td>' + MC[x.mois - 1] + '</td><td>' + esc(x.client || '') + '</td><td>' + esc(x.objet || '') + '</td>' + (per.type !== 'commercial' ? '<td>' + esc(joli(x.commercial)) + '</td>' : '') +
             '<td>' + esc((x.etat || '').toLowerCase()) + '</td><td>' + n0(x.jours_produits) + '</td><td>' + eur(x.ca_produit) + '</td><td>' + eur(x.marge_produite) + '</td></tr>';
         }).join('') + '</tbody></table></div></details>';
     }
     return html + '<p class="source">Signatures : affaires créées dans VSA dans l\'année (numéro PRJ…' + String(etat.annee).slice(2) + 'MM…, mois tiré du numéro), hors affaires Mecalux recréées par projet, attribuées au commercial du BP (reports compris). CA et marge : production à date de ces affaires.</p></div>';
+  }
+
+  function objTotal(o) { return o ? (((Number(o.marge_embarque) || 0) + (Number(o.marge_new_business) || 0)) || Number(o.marge_annuelle) || 0) : 0; }
+  // Objectif de la société : objectifs globaux des directeurs d'agence + objectifs des commerciaux hors de ces agences (sans double compte).
+  function objectifSociete() {
+    var dirigees = {}, total = 0;
+    etat.agences.forEach(function (a) {
+      var c = a.directeur && etat.commerciaux.find(function (x) { return x.profil === 'directeur_agence' && (memeNom(x.nom, a.directeur) || memeNom(a.directeur, x.nom)); });
+      var v = c ? objTotal(etat.objectifs[c.hubspot_owner_id]) : 0;
+      if (v) { dirigees[a.code] = 1; total += v; }
+    });
+    etat.commerciaux.forEach(function (c) {
+      if (c.profil === 'directeur_agence' || c.retire) return;
+      var ag = agenceDe(c.nom);
+      if (!dirigees[ag]) total += objTotal(etat.objectifs[c.hubspot_owner_id]);
+    });
+    return total;
+  }
+  // Société : performance de chaque agence.
+  function agences(l, mDebut, m) {
+    var g = {};
+    l.forEach(function (y) { var k = y.agence || '-'; (g[k] = g[k] || []).push(y); });
+    var ordre = etat.agences.map(function (a) { return a.code; }).concat(['-']).filter(function (k) { return g[k]; });
+    var rangs = ordre.map(function (k) {
+      var x = g[k], a = etat.agences.find(function (y) { return y.code === k; }) || {}, d = photo(x, mDebut), f = photo(x, m), cu = cumul(x, m);
+      var c = a.directeur && etat.commerciaux.find(function (y) { return y.profil === 'directeur_agence' && (memeNom(y.nom, a.directeur) || memeNom(a.directeur, y.nom)); });
+      var serie = []; for (var i = 1; i <= m; i++) serie.push(photo(x, i).marge);
+      return { nom: k === '-' ? 'Sans agence' : (a.nom || k) + (a.directeur ? ' — ' + a.directeur : ''), sig: signaturesDe(function (y) { return (y.agence || '-') === k; }, m).length, d: d, f: f, cu: cu,
+        ot: c ? objTotal(etat.objectifs[c.hubspot_owner_id]) : 0, pente: tendance(serie), nouv: Object.keys(cu.clients).filter(function (cl) { return cu.clients[cl] > mDebut; }).length };
+    });
+    return '<div class="carte"><h2>Performance des agences</h2><div class="tableau"><table><thead><tr><th>Agence</th><th>Marge cumulée</th><th>dont new business</th><th>Objectif global</th><th>Atteinte</th><th>Marge ' + MC[mDebut - 1] + '</th><th>Marge ' + MC[m - 1] + '</th><th>Tendance / mois</th><th>Clients ' + MC[mDebut - 1] + ' → ' + MC[m - 1] + '</th><th>Signatures</th><th>Nouveaux clients</th><th>Collab. ' + MC[mDebut - 1] + ' → ' + MC[m - 1] + '</th></tr></thead><tbody>' +
+      rangs.map(function (r) {
+        return '<tr><td>' + esc(r.nom) + '</td><td>' + eur(r.cu.marge) + '</td><td>' + eur(r.cu.nb) + '</td><td>' + (r.ot ? eur(r.ot) : '—') + '</td><td>' + (r.ot ? tx(r.cu.marge, r.ot) : '—') + '</td>' +
+          '<td>' + eur(r.d.marge) + '</td><td>' + eur(r.f.marge) + '</td><td><span class="' + classe(r.pente) + '">' + signe(r.pente, eur) + '</span></td>' +
+          '<td>' + n0(r.d.nCli) + ' → ' + n0(r.f.nCli) + '</td><td>' + n0(r.sig) + '</td><td>' + n0(r.nouv) + '</td><td>' + n0(r.d.nCol) + ' → ' + n0(r.f.nCol) + '</td></tr>';
+      }).join('') + '</tbody></table></div><p class="source">Objectif global : celui du directeur d\'agence quand il en a un. Objectif de la société (en haut) : objectifs globaux des directeurs plus objectifs des commerciaux hors de ces agences.</p></div>';
   }
 
   function equipe(l, mDebut, m) {
