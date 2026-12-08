@@ -105,6 +105,7 @@
     var pente = tendance(serieM);
     var projection = P.projeter(cu.marge, function (i) { return serieM[i - 1]; }, etat.annee, m);
     var projCA = P.projeter(cu.ca, function (i) { return serieCA[i - 1]; }, etat.annee, m);
+    var projE = P.projeter(cu.emb, function (i) { return serieE[i - 1]; }, etat.annee, m), projN = P.projeter(cu.nb, function (i) { return serieN[i - 1]; }, etat.annee, m);
 
     // Objectif
     var ob = per.type === 'societe' ? null : objectifDe(per), o = ob && ob.o, ot = per.type === 'societe' ? objectifSociete() : o ? objTotal(o) : 0;
@@ -135,7 +136,20 @@
       var dv = b - a;
       return '<tr><td>' + lib + '</td><td>' + f2(a) + '</td><td>' + f2(b) + '</td><td><span class="' + classe(dv) + '">' + signe(dv, f2) + '</span></td><td>' + (pctOk && a ? '<span class="' + classe(dv) + '">' + signe(Math.round(dv / Math.abs(a) * 100), function (v) { return v + ' %'; }) + '</span>' : '') + '</td></tr>';
     };
-    html += '<div class="carte"><h2>Point de départ et atterrissage</h2><div class="tableau"><table><thead><tr><th></th><th>Départ (' + MOIS[mDebut - 1] + ')</th><th>Atterrissage (' + MOIS[m - 1] + ')</th><th>Évolution</th><th>%</th></tr></thead><tbody>' +
+    // Atterrissage de l'année : réalisé à date + reste projeté jusqu'à décembre.
+    var lAt = function (lib, r, p, obj, fmt) {
+      fmt = fmt || eur;
+      return '<tr><td>' + lib + '</td><td>' + fmt(r) + '</td><td>' + fmt(p - r) + '</td><td><strong>' + fmt(p) + '</strong></td>' +
+        (obj !== undefined ? '<td>' + (obj ? eur(obj) : '—') + '</td><td>' + (obj ? '<span class="' + (p >= obj ? 'ok' : 'alerte') + '">' + tx(p, obj) + ' · ' + signe(p - obj, eur) + '</span>' : '—') + '</td>' : '<td></td><td></td>') + '</tr>';
+    };
+    html += '<div class="carte"><h2>Atterrissage ' + etat.annee + '</h2><div class="tableau"><table><thead><tr><th></th><th>Réalisé à fin ' + MOIS[m - 1] + '</th><th>Reste projeté' + (m < 12 ? ' (' + MC[m] + (m < 11 ? ' – déc.' : '') + ')' : '') + '</th><th>Atterrissage ' + etat.annee + '</th><th>Objectif</th><th>Atterrissage / objectif</th></tr></thead><tbody>' +
+      lAt('CA', cu.ca, projCA) +
+      lAt('Marge', cu.marge, projection, ot) +
+      lAt('dont embarqué', cu.emb, projE) +
+      lAt('dont new business', cu.nb, projN) +
+      '<tr><td>% de marge</td><td>' + tx(cu.marge, cu.ca) + '</td><td>' + tx(projection - cu.marge, projCA - cu.ca) + '</td><td><strong>' + tx(projection, projCA) + '</strong></td><td></td><td></td></tr>' +
+      '</tbody></table></div><p class="source">Reste projeté : CA et marge par jour ouvré des trois derniers mois × jours ouvrés restants (décembre compté à 15 jours). Marge après achats rattachés et RFA.</p></div>';
+    html += '<div class="carte"><h2>Point de départ et situation à fin ' + MOIS[m - 1] + '</h2><div class="tableau"><table><thead><tr><th></th><th>Départ (' + MOIS[mDebut - 1] + ')</th><th>Situation (' + MOIS[m - 1] + ')</th><th>Évolution</th><th>%</th></tr></thead><tbody>' +
       ligne('Affaires en production', d.nAff, f.nAff, n0, true) +
       ligne('Clients actifs', d.nCli, f.nCli, n0, true) +
       ligne('Collaborateurs en mission', d.nCol, f.nCol, n0, true) +
@@ -232,15 +246,15 @@
       var c = a.directeur && etat.commerciaux.find(function (y) { return y.profil === 'directeur_agence' && (memeNom(y.nom, a.directeur) || memeNom(a.directeur, y.nom)); });
       var serie = []; for (var i = 1; i <= m; i++) serie.push(photo(x, i).marge);
       var sca = []; for (var j = 1; j <= m; j++) sca.push(photo(x, j).ca);
-      return { projCA: P.projeter(cu.ca, function (i) { return sca[i - 1]; }, etat.annee, m), nom: k === '-' ? 'Sans agence' : (a.nom || k) + (a.directeur ? ' — ' + a.directeur : ''), sig: signaturesDe(function (y) { return (y.agence || '-') === k; }, m).length, d: d, f: f, cu: cu,
+      return { projCA: P.projeter(cu.ca, function (i) { return sca[i - 1]; }, etat.annee, m), projM: P.projeter(cu.marge, function (i) { return serie[i - 1]; }, etat.annee, m), nom: k === '-' ? 'Sans agence' : (a.nom || k) + (a.directeur ? ' — ' + a.directeur : ''), sig: signaturesDe(function (y) { return (y.agence || '-') === k; }, m).length, d: d, f: f, cu: cu,
         ot: c ? objTotal(etat.objectifs[c.hubspot_owner_id]) : 0, pente: tendance(serie), nouv: Object.keys(cu.clients).filter(function (cl) { return cu.clients[cl] > mDebut; }).length };
     });
-    return '<div class="carte"><h2>Performance des agences</h2><div class="tableau"><table><thead><tr><th>Agence</th><th>CA cumulé</th><th>Atterrissage CA</th><th>Marge cumulée</th><th>dont new business</th><th>Objectif global</th><th>Atteinte</th><th>Marge ' + MC[mDebut - 1] + '</th><th>Marge ' + MC[m - 1] + '</th><th>Tendance / mois</th><th>Clients ' + MC[mDebut - 1] + ' → ' + MC[m - 1] + '</th><th>Signatures</th><th>Nouveaux clients</th><th>Collab. ' + MC[mDebut - 1] + ' → ' + MC[m - 1] + '</th></tr></thead><tbody>' +
+    return '<div class="carte"><h2>Performance des agences</h2><div class="tableau"><table><thead><tr><th>Agence</th><th>CA cumulé</th><th>Atterrissage CA</th><th>Marge cumulée</th><th>Atterrissage marge</th><th>dont new business</th><th>Objectif global</th><th>Atterrissage / objectif</th><th>Marge ' + MC[mDebut - 1] + '</th><th>Marge ' + MC[m - 1] + '</th><th>Tendance / mois</th><th>Clients ' + MC[mDebut - 1] + ' → ' + MC[m - 1] + '</th><th>Signatures</th><th>Nouveaux clients</th><th>Collab. ' + MC[mDebut - 1] + ' → ' + MC[m - 1] + '</th></tr></thead><tbody>' +
       rangs.map(function (r) {
-        return '<tr><td>' + esc(r.nom) + '</td><td>' + eur(r.cu.ca) + '</td><td>' + eur(r.projCA) + '</td><td>' + eur(r.cu.marge) + '</td><td>' + eur(r.cu.nb) + '</td><td>' + (r.ot ? eur(r.ot) : '—') + '</td><td>' + (r.ot ? tx(r.cu.marge, r.ot) : '—') + '</td>' +
+        return '<tr><td>' + esc(r.nom) + '</td><td>' + eur(r.cu.ca) + '</td><td>' + eur(r.projCA) + '</td><td>' + eur(r.cu.marge) + '</td><td><strong>' + eur(r.projM) + '</strong> <span class="muted small">' + tx(r.projM, r.projCA) + '</span></td><td>' + eur(r.cu.nb) + '</td><td>' + (r.ot ? eur(r.ot) : '—') + '</td><td>' + (r.ot ? tx(r.projM, r.ot) : '—') + '</td>' +
           '<td>' + eur(r.d.marge) + '</td><td>' + eur(r.f.marge) + '</td><td><span class="' + classe(r.pente) + '">' + signe(r.pente, eur) + '</span></td>' +
           '<td>' + n0(r.d.nCli) + ' → ' + n0(r.f.nCli) + '</td><td>' + n0(r.sig) + '</td><td>' + n0(r.nouv) + '</td><td>' + n0(r.d.nCol) + ' → ' + n0(r.f.nCol) + '</td></tr>';
-      }).join('') + '</tbody></table></div><p class="source">Atterrissage CA et marge : cumul à date + rythme par jour ouvré des 3 derniers mois sur les jours restants (décembre à 15 jours). Objectif global : celui du directeur d\'agence quand il en a un. Objectif de la société (en haut) : objectifs globaux des directeurs plus objectifs des commerciaux hors de ces agences.</p></div>';
+      }).join('') + '</tbody></table></div><p class="source">Atteinte : atterrissage de marge rapporté à l\'objectif global. Atterrissage CA et marge : cumul à date + rythme par jour ouvré des 3 derniers mois sur les jours restants (décembre à 15 jours). Objectif global : celui du directeur d\'agence quand il en a un. Objectif de la société (en haut) : objectifs globaux des directeurs plus objectifs des commerciaux hors de ces agences.</p></div>';
   }
 
   function equipe(l, mDebut, m) {
