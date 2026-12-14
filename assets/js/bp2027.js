@@ -70,14 +70,24 @@
         base[k] = { affaire: l.affaire, collaborateur: l.libelle, commercial: l.commercial, client: l.client, objet: l.objet, mode: l.type || 'REGIE', externe: l.externe, mois: l.mois, jSrc: j, caSrc: Number(l.ca) || 0, coutSrc: Number(l.cout) || 0 };
       });
 
+      // Affaires signées dans VSA, en cours sur l'année cible et sans aucune production : reprises en embarqué avec PV et coût à saisir.
+      var affProd = {}; Object.keys(base).forEach(function (k) { affProd[base[k].affaire] = 1; });
+      etat.signees = {};
+      (await tout('signatures_vsa', function (q) { return q.select('code, commercial, client, objet, etat, date_debut, date_fin, ca_produit').gte('annee', SOURCE - 1); })).forEach(function (a) {
+        if (affProd[a.code] || Number(a.ca_produit) > 0 || /TERMIN/i.test(a.etat || '') || (a.date_fin && a.date_fin < ANNEE + '-01-01')) return;
+        etat.signees[a.code] = { dd: a.date_debut, df: a.date_fin, debut: moisDans(a.date_debut, 1), fin: moisDans(a.date_fin, 12) };
+        base[a.code + '|À staffer 1'] = { affaire: a.code, collaborateur: 'À staffer 1', commercial: a.commercial, client: a.client, objet: a.objet, mode: 'REGIE', externe: null, mois: null, jSrc: 0, pv: 0, cj: 0, signee: true };
+      });
+
       // Saisies enregistrées : jours et inclusion. Une ligne saisie dont l'affaire a disparu de la production reste visible avec ses prix enregistrés.
       var saisies = await tout('bp_previsionnel', function (q) { return q.select('*').eq('annee', ANNEE); });
       var parCle = {}; saisies.forEach(function (s) { parCle[s.affaire + '|' + s.collaborateur] = s; });
       saisies.forEach(function (s) {
         var k = s.affaire + '|' + s.collaborateur;
         if (!base[k]) base[k] = { affaire: s.affaire, collaborateur: s.collaborateur, commercial: s.commercial, client: s.client, objet: s.libelle || '', mode: s.mode || 'REGIE', externe: null, mois: null, jSrc: 0, pv: Number(s.pv_j) || 0, cj: Number(s.cout_j) || 0, nouvelle: !!s.nouvelle };
-        // New business saisi : prix et coût par jour viennent de la saisie.
-        if (s.nouvelle) { base[k].pv = Number(s.pv_j) || 0; base[k].cj = Number(s.cout_j) || 0; }
+        if (etat.signees[s.affaire]) base[k].signee = true;
+        // New business et affaires signées sans production : prix et coût par jour viennent de la saisie.
+        if (s.nouvelle || base[k].signee) { base[k].pv = Number(s.pv_j) || 0; base[k].cj = Number(s.cout_j) || 0; }
       });
 
       etat.lignes = Object.keys(base).map(function (k) {
@@ -96,9 +106,11 @@
       etat.lignes.forEach(function (l) { if (l.inclusDefaut) jCol[l.collaborateur] = (jCol[l.collaborateur] || 0) + l.jSrc; });
       etat.lignes = etat.lignes.map(function (l) {
         var s = parCle[cleLigne(l)], t = jCol[l.collaborateur];
-        l.joursDefaut = l.inclusDefaut && t ? Math.round(JOURS_DEFAUT * l.jSrc / t * 2) / 2 : JOURS_DEFAUT;
+        l.joursDefaut = l.signee ? joursPeriode(etat.signees[l.affaire].dd, etat.signees[l.affaire].df) : l.inclusDefaut && t ? Math.round(JOURS_DEFAUT * l.jSrc / t * 2) / 2 : JOURS_DEFAUT;
         l.jours = s ? Number(s.jours) : l.joursDefaut;
-        l.debut = s ? Number(s.debut) || 1 : 1;
+        l.signee = !!l.signee;
+        l.debut = l.signee ? etat.signees[l.affaire].debut : s ? Number(s.debut) || 1 : 1;
+        l.fin = l.signee ? etat.signees[l.affaire].fin : 12;
         l.proba = s && s.probabilite != null ? Number(s.probabilite) : 100;
         l.nouvelle = !!l.nouvelle;
         l.cat = l.nouvelle ? 'nb' : 'emb';
@@ -143,7 +155,7 @@
     });
     // Jours prévus par collaborateur, toutes affaires confondues, pour signaler les doublons au-delà de 218 jours.
     etat.parCollab = {};
-    etat.lignes.forEach(function (l) { if (l.inclus && !l.nouvelle) { var c = etat.parCollab[l.collaborateur] = etat.parCollab[l.collaborateur] || { j: 0, n: 0 }; c.j += l.jPrev; c.n++; } });
+    etat.lignes.forEach(function (l) { if (l.inclus && !l.nouvelle && !l.signee) { var c = etat.parCollab[l.collaborateur] = etat.parCollab[l.collaborateur] || { j: 0, n: 0 }; c.j += l.jPrev; c.n++; } });
   }
   function somme(l) {
     var s = { ca: 0, cout: 0, rfa: 0, marge: 0, jours: 0, caNb: 0, margeNb: 0 };
@@ -197,6 +209,7 @@
     html += '<p class="source">Base : lignes collaborateur produites en ' + MOIS[etat.moisSource - 2] .toLowerCase() + ' et ' + MOIS[etat.moisSource - 1].toLowerCase() + ' ' + SOURCE + ' (production VSA, mêmes exclusions et réaffectations que le BP). ' +
       'Le PV et le coût par jour viennent du dernier mois produit par le collaborateur sur l\'affaire ; chaque collaborateur est prérempli à ' + JOURS_DEFAUT + ' jours, répartis entre ses affaires au prorata de ses jours du dernier mois s\'il en a plusieurs. ' +
       'Les lignes sans production ou sans CA en ' + MOIS[etat.moisSource - 1].toLowerCase() + ' (avant-vente, forfait facturé au jalon) ou sur une affaire terminée dans VSA sont écartées par défaut : cochez-les pour les reprendre. ' +
+      'Les affaires signées dans VSA, en cours en ' + ANNEE + ' et sans production à ce jour sont reprises en embarqué : leurs jours suivent leurs dates de début et de fin, le PV et le coût par jour sont à saisir. ' +
       'Le new business est saisi à la main : ses jours partent du mois de démarrage et son CA, son coût et sa marge sont pondérés par la probabilité de signature. ' +
       'Les RFA sont estimées sur le CA ' + ANNEE + ' de chaque client avec sa grille, puis réparties au prorata du CA des lignes. Les achats rattachés aux affaires ne sont pas repris. ' +
       'La répartition mensuelle suit les jours ouvrés ' + ANNEE + ' (décembre à 15 jours).</p>';
@@ -223,9 +236,9 @@
     for (var m = 0; m < 12; m++) { ca.push(0); mg.push(0); nb.push(0); }
     perim.forEach(function (l) {
       if (!l.inclus) return;
-      var d = Math.max(1, l.debut || 1), tot = 0, m;
-      for (m = d; m <= 12; m++) tot += jo[m - 1];
-      for (m = d; m <= 12; m++) { var p = tot ? jo[m - 1] / tot : 0; ca[m - 1] += l.ca * p; mg[m - 1] += l.marge * p; if (l.nouvelle) nb[m - 1] += l.marge * p; }
+      var d = Math.max(1, l.debut || 1), f = Math.min(12, l.fin || 12), tot = 0, m;
+      for (m = d; m <= f; m++) tot += jo[m - 1];
+      for (m = d; m <= f; m++) { var p = tot ? jo[m - 1] / tot : 0; ca[m - 1] += l.ca * p; mg[m - 1] += l.marge * p; if (l.nouvelle) nb[m - 1] += l.marge * p; }
     });
     var somme = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
     var tete = '<tr><th></th>' + MOIS.map(function (m) { return '<th>' + m.slice(0, 4) + (m.length > 4 ? '.' : '') + '</th>'; }).join('') + '<th>Total</th></tr>';
@@ -234,6 +247,21 @@
       '<tr><td>Jours ouvrés</td>' + jo.map(function (j) { return '<td>' + j + '</td>'; }).join('') + '<td><strong>' + somme(jo) + '</strong></td></tr>' +
       ligne('CA', ca) + ligne('Marge', mg) + ligne('dont new business', nb) + '</tbody></table></div></div>';
   }
+
+  // Mois d'une date dans l'année cible ; une date hors de l'année (ou absente) donne la valeur par défaut.
+  function moisDans(date, defaut) { return date && String(date).slice(0, 4) === String(ANNEE) ? Number(String(date).slice(5, 7)) : defaut; }
+  // Jours d'un consultant entre deux dates sur l'année cible : 218 jours au prorata des jours ouvrés couverts (mois entamés au prorata calendaire).
+  function joursPeriode(dd, df) {
+    var jo = joursMois(), t = 0, r = 0, d0 = dd && dd > ANNEE + '-01-01' ? new Date(dd) : new Date(ANNEE, 0, 1), d1 = df && df < ANNEE + '-12-31' ? new Date(df) : new Date(ANNEE, 11, 31);
+    for (var m = 1; m <= 12; m++) {
+      t += jo[m - 1];
+      var a = new Date(ANNEE, m - 1, 1), b = new Date(ANNEE, m, 0), n = b.getDate();
+      var deb = d0 > a ? d0 : a, fin = d1 < b ? d1 : b;
+      if (fin >= deb) r += jo[m - 1] * (Math.round((fin - deb) / 864e5) + 1) / n;
+    }
+    return Math.round(JOURS_DEFAUT * r / t * 2) / 2;
+  }
+  function dateFr(d) { return d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) + '/' + String(d).slice(0, 4) : '—'; }
 
   // Jours d'un consultant démarrant au mois d : 218 jours au prorata des jours ouvrés restants de l'année.
   function joursDepuis(d) { var jo = joursMois(), t = 0, r = 0; for (var m = 1; m <= 12; m++) { t += jo[m - 1]; if (m >= d) r += jo[m - 1]; } return Math.round(JOURS_DEFAUT * r / t * 2) / 2; }
@@ -269,10 +297,10 @@
     var vis = etat.vue === 'toutes' ? perim : etat.vue === 'ecartees' ? perim.filter(function (l) { return !l.inclus; }) : perim.filter(function (l) { return l.inclus; });
     var f = etat.filtre.toLowerCase();
     var g = grouper(vis, function (l) { return l.affaire; });
-    var aff = Object.keys(g).map(function (k) { var x = g[k]; return { ref: k, lignes: x, s: somme(x), client: x[0].client, objet: x[0].objet, commercial: x[0].commercial, mode: x[0].mode, etatVsa: x[0].etatVsa, cat: x[0].cat, debut: x[0].debut, proba: x[0].proba }; });
+    var aff = Object.keys(g).map(function (k) { var x = g[k]; return { ref: k, lignes: x, s: somme(x), client: x[0].client, objet: x[0].objet, commercial: x[0].commercial, mode: x[0].mode, etatVsa: x[0].etatVsa, cat: x[0].cat, debut: x[0].debut, proba: x[0].proba, signee: x[0].signee }; });
     if (f) aff = aff.filter(function (a) { return [a.ref, a.client, a.objet, a.commercial].concat(a.lignes.map(function (y) { return y.collaborateur; })).join(' ').toLowerCase().indexOf(f) >= 0; });
     // Embarqué d'abord, puis new business ; dans chaque groupe, par marge décroissante.
-    aff.sort(function (a, b) { return (a.cat === 'nb') - (b.cat === 'nb') || b.s.marge - a.s.marge || (a.ref < b.ref ? -1 : 1); });
+    aff.sort(function (a, b) { return (a.cat === 'nb') - (b.cat === 'nb') || (!a.signee) - (!b.signee) || b.s.marge - a.s.marge || (a.ref < b.ref ? -1 : 1); });
     var ro = etat.peutEcrire ? '' : ' disabled', precedent = null;
     var corps = aff.map(function (a) {
       var ouvert = !!etat.ouvertes[a.ref] || !!f || a.cat === 'nb', s = a.s, entete = '';
@@ -281,13 +309,18 @@
         var gl = aff.filter(function (x) { return x.cat === a.cat; }), gs = somme([].concat.apply([], gl.map(function (x) { return x.lignes; })));
         entete = '<tr class="groupe"><td>' + (a.cat === 'nb' ? 'New business (pondéré)' : 'Embarqué') + ' <span class="muted small">' + n0(gl.length) + ' affaires</span></td><td></td><td></td><td></td><td>' + n0(gs.jours) + '</td><td>' + eur(gs.ca) + '</td><td>' + eur(gs.marge) + '</td><td>' + tx(gs.marge, gs.ca) + '</td><td></td></tr>';
       }
-      if (a.cat === 'nb') {
-        var ka = esc(a.ref);
-        var trn = entete + '<tr class="affaire"><td><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="small">' + esc(a.client || '') + '</span> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
+      if (a.cat === 'nb' || a.signee) {
+        var ka = esc(a.ref), sg = etat.signees[a.ref] || {};
+        var trn = entete + (a.signee ? '<tr class="affaire"><td><span class="etiquette">signée · sans production</span> <strong>' + esc(a.ref) + '</strong> <span class="small">' + esc(a.client || '') + '</span> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
+          '<span class="small" style="display: block; margin-top: 4px">' + esc(a.objet || '') + ' · du ' + dateFr(sg.dd) + ' au ' + dateFr(sg.df) +
+          (a.lignes.some(function (l) { return !l.pv; }) ? ' · <span class="etiquette alerte">PV et coût à saisir</span>' : '') +
+          (etat.peutEcrire ? ' · <button type="button" class="lien" data-plus="' + ka + '">+ consultant</button>' : '') + '</span></td>' +
+          '<td></td><td></td><td></td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>' :
+          '<tr class="affaire"><td><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="small">' + esc(a.client || '') + '</span> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
           '<span class="small" style="display: block; margin-top: 4px">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + '>' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
           ' · Probabilité <select class="mini" data-proba="' + ka + '"' + ro + '>' + [100, 90, 75, 50, 25, 10].concat([a.proba]).filter(function (v, i, t) { return t.indexOf(v) === i; }).sort(function (x, y) { return y - x; }).map(function (p) { return '<option value="' + p + '"' + (p === a.proba ? ' selected' : '') + '>' + p + ' %</option>'; }).join('') + '</select>' +
           (etat.peutEcrire ? ' · <button type="button" class="lien" data-suppr="' + ka + '">Supprimer</button>' : '') + '</span></td>' +
-          '<td></td><td></td><td></td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>';
+          '<td></td><td></td><td></td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>');
         trn += a.lignes.sort(function (x, y) { return x.collaborateur < y.collaborateur ? -1 : 1; }).map(function (l) {
           var k = esc(cleLigne(l));
           return '<tr class="collab' + (l.inclus ? '' : ' ecartee') + '"><td style="padding-left: 32px">' + esc(l.collaborateur) + '</td>' +
@@ -336,7 +369,7 @@
   // Saisie en masse : un nombre de jours sur l'année pour chaque consultant embarqué d'un client (ou de toutes les lignes affichées).
   function masse() {
     var cl = {};
-    etat.lignes.filter(function (l) { return !l.nouvelle && l.inclus && dansAgence(l) && (!etat.com || l.cle === etat.com); }).forEach(function (l) { if (l.client) cl[l.client] = (cl[l.client] || 0) + 1; });
+    etat.lignes.filter(function (l) { return !l.nouvelle && !l.signee && l.inclus && dansAgence(l) && (!etat.com || l.cle === etat.com); }).forEach(function (l) { if (l.client) cl[l.client] = (cl[l.client] || 0) + 1; });
     return '<span class="masse"><label class="en-ligne">Client<select id="masse-client"><option value="">Toutes les lignes affichées</option>' +
       Object.keys(cl).sort().map(function (c) { return '<option value="' + esc(c) + '"' + (c === etat.client ? ' selected' : '') + '>' + esc(c) + ' (' + cl[c] + ')</option>'; }).join('') + '</select></label>' +
       '<label class="en-ligne">Jours / consultant sur ' + ANNEE + '<input type="number" id="jours-masse" min="0" max="366" step="0.5" value="' + JOURS_DEFAUT + '" style="width: 80px"></label>' +
@@ -375,6 +408,16 @@
         if (!l || isNaN(v) || v < 0) { afficher(); return; }
         if (i.dataset.pv) l.pv = v; else l.cj = v;
         afficher(); enregistrer([l]);
+      });
+    });
+    document.querySelectorAll('[data-plus]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var ls = etat.lignes.filter(function (l) { return l.affaire === b.dataset.plus; }), m = ls[0];
+        if (!m) return;
+        var n = ls.length + 1;
+        while (ls.some(function (l) { return l.collaborateur === 'À staffer ' + n; })) n++;
+        var l = Object.assign({}, m, { collaborateur: 'À staffer ' + n, jours: m.joursDefaut, inclus: true, saisie: false });
+        etat.lignes.push(l); afficher(); enregistrer([l]);
       });
     });
     var parAffaire = function (ref) { return etat.lignes.filter(function (l) { return l.affaire === ref; }); };
@@ -435,7 +478,7 @@
     if (ap) ap.addEventListener('click', function () {
       var j = Number($('jours-masse').value);
       if (isNaN(j) || j < 0) return;
-      var cibles = etat.lignes.filter(function (l) { return l.inclus && !l.nouvelle && dansAgence(l) && (!etat.com || l.cle === etat.com) && (!etat.client || l.client === etat.client); });
+      var cibles = etat.lignes.filter(function (l) { return l.inclus && !l.nouvelle && !l.signee && dansAgence(l) && (!etat.com || l.cle === etat.com) && (!etat.client || l.client === etat.client); });
       var fl = etat.filtre.toLowerCase();
       if (fl) cibles = cibles.filter(function (l) { return [l.affaire, l.client, l.objet, l.commercial, l.collaborateur].join(' ').toLowerCase().indexOf(fl) >= 0; });
       if (!cibles.length || !window.confirm('Mettre ' + j + ' jours sur ' + cibles.length + ' ligne' + (cibles.length > 1 ? 's' : '') + (etat.client ? ' du client ' + etat.client : '') + ' ?')) return;
