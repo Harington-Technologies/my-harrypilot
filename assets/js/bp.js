@@ -34,7 +34,7 @@
     etat.parAffaire = {}; (rf.data || []).forEach(function (x) { etat.parAffaire[x.affaire] = x.agence; });
     etat.etats = {};
     for (var da = 0; ; da += 1000) {
-      var re = await db.from('vsa_affaires').select('code, etat').range(da, da + 999);
+      var re = await db.from('bp_affaires_etat').select('code, etat').range(da, da + 999);
       (re.data || []).forEach(function (x) { etat.etats[x.code] = x.etat; });
       if (!re.data || re.data.length < 1000) break;
     }

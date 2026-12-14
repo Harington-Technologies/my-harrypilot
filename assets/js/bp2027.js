@@ -51,7 +51,7 @@
       etat.agences = ra.data || []; etat.membres = rm.data || [];
       etat.parAffaire = {}; (rf.data || []).forEach(function (x) { etat.parAffaire[x.affaire] = x.agence; });
       var etats = {};
-      (await tout('vsa_affaires', function (q) { return q.select('code, etat'); })).forEach(function (x) { etats[x.code] = x.etat || ''; });
+      (await tout('bp_affaires_etat', function (q) { return q.select('code, etat'); })).forEach(function (x) { etats[x.code] = x.etat || ''; });
 
       // Dernier mois de production disponible de l'année source.
       var rmx = await db.from('bp_lignes').select('mois').eq('annee', SOURCE).eq('nature_ligne', 'collaborateur').order('mois', { ascending: false }).limit(1);
@@ -184,7 +184,7 @@
     var html = '<div class="grille">' +
       tuile('CA ' + ANNEE, eur(s.ca), n0(s.jours) + ' jours prévus') +
       tuile('Coût', eur(s.cout), 'coût / jour ' + (s.jours ? eur(s.cout / s.jours) : '—')) +
-      tuile('RFA estimées', eur(s.rfa), 'grilles de la page RFA') +
+      tuile('RFA estimées', eur(s.rfa), P.portee().total ? 'grilles de la page RFA' : 'sur le CA de votre périmètre') +
       tuile('Marge ' + ANNEE, eur(s.marge), tx(s.marge, s.ca) + ' du CA', s.marge < 0 ? 'alerte' : '') +
       tuile('Marge / jour', s.jours ? eur(s.marge / s.jours) : '—', 'PV / jour ' + (s.jours ? eur(s.ca / s.jours) : '—')) +
       tuile('dont new business', eur(s.margeNb), 'marge pondérée · CA ' + eur(s.caNb)) +
@@ -240,7 +240,11 @@
   function optionsCommerciaux(sel) {
     var noms = {};
     etat.lignes.forEach(function (l) { if (l.commercial) noms[cle(l.commercial)] = l.commercial; });
-    etat.membres.forEach(function (m) { if (!Object.keys(noms).some(function (k) { return agenceDe(noms[k]) === m.agence && jetons(m.nom).every(function (t) { return jetons(noms[k]).indexOf(t) >= 0; }); })) noms[cle(m.nom)] = m.nom; });
+    var po = P.portee();
+    etat.membres.forEach(function (m) {
+      if (!po.total && !(po.agence && m.agence === po.agence) && !(po.commercial && jetons(po.commercial).every(function (t) { return jetons(m.nom).indexOf(t) >= 0; }))) return;
+      if (!Object.keys(noms).some(function (k) { return agenceDe(noms[k]) === m.agence && jetons(m.nom).every(function (t) { return jetons(noms[k]).indexOf(t) >= 0; }); })) noms[cle(m.nom)] = m.nom;
+    });
     return Object.keys(noms).sort().map(function (k) { return '<option value="' + esc(noms[k]) + '"' + (k === sel ? ' selected' : '') + '>' + esc(noms[k]) + '</option>'; }).join('');
   }
   function formulaireNb() {

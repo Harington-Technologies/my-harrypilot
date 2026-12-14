@@ -390,6 +390,7 @@
   async function demarrer() {
     var a = await P.acces('commerce/objectifs.html');
     if (!P.peutVoir('commerce.objectifs')) { P.refus(); return; }
+    if (!P.portee().admin) ['bloc-saisie', 'form-obj', 'form-ajout', 'retires'].forEach(function (id) { var e = $(id); var b = e && e.closest('section, details'); if (b) b.hidden = true; });
     var an = new Date().getFullYear(), sel = $('annee');
     for (var y = an - 1; y <= an + 1; y++) sel.insertAdjacentHTML('beforeend', '<option' + (y === an ? ' selected' : '') + '>' + y + '</option>');
     sel.addEventListener('change', function () { etat.annee = Number(sel.value); charger(); });

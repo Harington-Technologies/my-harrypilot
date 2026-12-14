@@ -50,9 +50,16 @@
     var noms = {};
     etat.lignes.forEach(function (l) { if (l.nature_ligne === 'collaborateur' && l.commercial) noms[l.cle] = l.commercial; });
     var ags = etat.agences.filter(function (a) { return etat.lignes.some(function (l) { return l.agence === a.code; }); });
-    var h = '<option value="S:">Toute la société</option><optgroup label="Agences (objectif global du directeur)">' + ags.map(function (a) { return '<option value="A:' + esc(a.code) + '">' + esc(a.nom) + (a.directeur ? ' — ' + esc(a.directeur) : '') + '</option>'; }).join('') + '</optgroup>' +
+    var po = P.portee();
+    if (!po.total) ags = ags.filter(function (a) { return a.code === po.agence; });
+    var h = (po.total ? '<option value="S:">Toute la société</option>' : '') + (ags.length ? '<optgroup label="Agences (objectif global du directeur)">' : '') + ags.map(function (a) { return '<option value="A:' + esc(a.code) + '">' + esc(a.nom) + (a.directeur ? ' — ' + esc(a.directeur) : '') + '</option>'; }).join('') + (ags.length ? '</optgroup>' : '') +
       '<optgroup label="Commerciaux (portefeuille propre)">' + Object.keys(noms).sort().map(function (k) { return '<option value="C:' + esc(k) + '">' + esc(joli(noms[k])) + '</option>'; }).join('') + '</optgroup>';
     $('qui').innerHTML = h;
+    if (!etat.qui && !po.total) {
+      // Un responsable d'agence arrive sur son agence, un commercial sur son portefeuille.
+      if (po.agence && ags.length) etat.qui = 'A:' + po.agence;
+      else { var moi = Object.keys(noms).find(function (k) { return po.commercial && memeNom(po.commercial, noms[k]); }); if (moi) etat.qui = 'C:' + moi; }
+    }
     if (etat.qui && $('qui').querySelector('option[value="' + CSS.escape(etat.qui) + '"]')) $('qui').value = etat.qui; else etat.qui = $('qui').value;
   }
 

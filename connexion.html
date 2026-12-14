@@ -7,7 +7,7 @@
 <title>Connexion — Portail du siège Harington</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/portail.css?v=64">
+<link rel="stylesheet" href="assets/css/portail.css?v=65">
 </head>
 <body data-racine="">
 <div class="connexion" style="flex-direction: column; gap: 28px">
@@ -47,19 +47,19 @@
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="assets/js/config.js?v=64"></script>
-<script src="assets/js/portail.js?v=64"></script>
+<script src="assets/js/config.js?v=65"></script>
+<script src="assets/js/portail.js?v=65"></script>
 <script>
 (function () {
   'use strict';
   var P = window.PORTAIL, db = P.db;
   var suite = new URLSearchParams(location.search).get('suite');
-  if (suite && (!/^[a-z/-]+\.html$/.test(suite) || /connexion/.test(suite))) suite = null;
+  if (suite && (!/^[a-z0-9/-]+\.html$/.test(suite) || /connexion/.test(suite))) suite = null;
   // Sans destination demandée : le cockpit pour un administrateur, l'espace Commerce sinon.
   async function aller(session) {
     if (suite) { location.replace(suite); return; }
     var r = await db.from('profils').select('role').eq('id', session.user.id).maybeSingle();
-    location.replace(r.data && r.data.role === 'admin' ? 'pilotage/index.html' : 'commerce/index.html');
+    location.replace(r.data && r.data.role === 'admin' ? 'pilotage/index.html' : 'commerce/bilan.html');
   }
   var forms = { connexion: 'form-connexion', inscription: 'form-inscription', oubli: 'form-oubli' };
   document.querySelectorAll('[data-vue]').forEach(function (a) {
@@ -93,7 +93,7 @@
     if ((d.get('mdp') || '').length < 12) throw new Error('Le mot de passe doit faire au moins 12 caractères.');
     var r = await db.auth.signUp({ email: email, password: d.get('mdp'), options: {
       data: { prenom: d.get('prenom').trim(), nom: d.get('nom').trim() },
-      emailRedirectTo: location.href.split('?')[0].replace(/connexion\.html$/, 'commerce/index.html') } });
+      emailRedirectTo: location.href.split('?')[0].replace(/connexion\.html$/, 'commerce/bilan.html') } });
     if (r.error) throw r.error;
     P.setStatus(st, 'Compte créé : confirmez votre adresse avec le lien reçu par e-mail.', 'ok');
   });

@@ -169,10 +169,11 @@
     var rl = await db.from('roles').select('code, libelle').eq('code', profil.role).maybeSingle();
     profil.libelle_role = rl.data ? rl.data.libelle : profil.role;
     droits.admin = profil.role === 'admin';
+    droits.profil = profil;
     if (!droits.admin) { var dr = await db.from('acces_rubriques').select('rubrique').eq('role', profil.role); droits.codes = (dr.data || []).map(function (x) { return x.rubrique; }); }
     menu(profil, page);
     if (options.manager && ['directeur', 'responsable_agence', 'admin'].indexOf(profil.role) < 0) {
-      location.replace(racine + 'commerce/index.html');
+      location.replace(racine + 'commerce/bilan.html');
       throw new Error('réservé');
     }
     return { session: session, profil: profil };
@@ -219,8 +220,15 @@
     return realise + (j ? s / j : 0) * reste;
   }
 
+  // Périmètre de la personne connectée : la direction voit tout, un responsable d'agence son agence, un commercial son portefeuille.
+  // Le filtrage des données est fait par la base ; ceci sert seulement à adapter l'affichage.
+  function portee() {
+    var p = droits.profil || {};
+    return { total: p.role === 'admin' || p.role === 'directeur', role: p.role, agence: p.role === 'responsable_agence' ? p.agence : null, commercial: p.commercial || null, admin: p.role === 'admin' };
+  }
+
   window.PORTAIL = {
-    joursOuvres: joursOuvres, projeter: projeter, peutVoir: peutVoir, refus: refus, MENU: MENU,
+    portee: portee, joursOuvres: joursOuvres, projeter: projeter, peutVoir: peutVoir, refus: refus, MENU: MENU,
     db: db, racine: racine, acces: acces, esc: esc, n0: n0, eur: eur, pct: pct, cap: cap,
     parse: parse, iso: iso, lundi: lundi, ajoutJours: ajoutJours, jour: jour, semaineLabel: semaineLabel, moisLabel: moisLabel,
     partAnnee: partAnnee, setStatus: setStatus, errText: errText, objectifEtCumul: objectifEtCumul, barre: barre,

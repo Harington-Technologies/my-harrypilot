@@ -11,8 +11,10 @@
       db.from('profils').select('*').order('nom'),
       db.from('roles').select('*').order('ordre'),
       db.from('agences').select('code, nom').order('ordre'),
-      db.from('acces_rubriques').select('role, rubrique')
+      db.from('acces_rubriques').select('role, rubrique'),
+      db.from('agence_membres').select('nom, agence').order('nom')
     ]);
+    etat.membres = r[4].data || [];
     etat.droits = {}; (r[3].data || []).forEach(function (x) { etat.droits[x.role + '|' + x.rubrique] = true; });
     if (r[0].error) { $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(r[0].error)) + '</div>'; return; }
     etat.profils = r[0].data || []; etat.roles = r[1].data || []; etat.agences = r[2].data || [];
@@ -21,6 +23,9 @@
 
   function libelle(code) { var x = etat.roles.find(function (y) { return y.code === code; }); return x ? x.libelle : code; }
   function nom(p) { return [p.prenom, p.nom].filter(Boolean).join(' ') || p.email; }
+  function jetons(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter(function (t) { return t.length >= 3; }); }
+  // Membre d'agence qui correspond au nom de la personne (même logique que la base).
+  function membreDe(p) { var j = jetons(nom(p)); return etat.membres.find(function (m) { var t = jetons(m.nom); return t.length && t.every(function (x) { return j.indexOf(x) >= 0; }); }); }
 
   function afficher() {
     var f = etat.filtre.toLowerCase();
@@ -35,15 +40,16 @@
       '<label class="en-ligne">Rôle<select id="f-role"><option value="">Tous</option>' + etat.roles.map(function (x) { return '<option value="' + x.code + '"' + (x.code === etat.role ? ' selected' : '') + '>' + esc(x.libelle) + ' (' + (parRole[x.code] || 0) + ')</option>'; }).join('') + '</select></label>' +
       '<label class="en-ligne">Rechercher<input type="search" id="f-texte" value="' + esc(etat.filtre) + '" placeholder="Nom ou e-mail"></label></div></div>' +
       '<p class="status" role="status" id="st"></p>' +
-      '<div class="tableau"><table><thead><tr><th>Personne</th><th>E-mail</th><th>Rôle</th><th>Agence</th><th>Actif</th><th>Créé le</th></tr></thead><tbody>' +
+      '<div class="tableau"><table><thead><tr><th>Personne</th><th>E-mail</th><th>Rôle</th><th>Agence</th><th>Commercial</th><th>Actif</th><th>Créé le</th></tr></thead><tbody>' +
       l.map(function (p) {
         var moi = p.id === etat.moi;
         return '<tr data-id="' + p.id + '"><td>' + esc(nom(p)) + (moi ? ' <span class="etiquette">vous</span>' : '') + '</td><td>' + esc(p.email) + '</td>' +
           '<td><select name="role"' + (moi ? ' disabled title="Vous ne pouvez pas changer votre propre rôle"' : '') + ' aria-label="Rôle de ' + esc(nom(p)) + '">' + etat.roles.map(function (x) { return '<option value="' + x.code + '"' + (x.code === p.role ? ' selected' : '') + '>' + esc(x.libelle) + '</option>'; }).join('') + '</select></td>' +
           '<td>' + (AVEC_AGENCE.indexOf(p.role) >= 0 ? '<select name="agence" aria-label="Agence de ' + esc(nom(p)) + '"><option value="">—</option>' + etat.agences.map(function (a) { return '<option value="' + esc(a.code) + '"' + (a.code === p.agence ? ' selected' : '') + '>' + esc(a.nom) + '</option>'; }).join('') + '</select>' : '<span class="muted">—</span>') + '</td>' +
+          '<td>' + (AVEC_AGENCE.indexOf(p.role) >= 0 ? '<select name="commercial" aria-label="Portefeuille de ' + esc(nom(p)) + '"><option value="">—</option>' + etat.membres.map(function (m) { return '<option value="' + esc(m.nom) + '"' + (m.nom === p.commercial ? ' selected' : '') + '>' + esc(m.nom) + '</option>'; }).join('') + '</select>' + (p.role === 'commercial' && !p.commercial ? ' <span class="etiquette alerte">à choisir</span>' : '') : '<span class="muted">—</span>') + '</td>' +
           '<td><input type="checkbox" name="actif"' + (p.actif ? ' checked' : '') + (moi ? ' disabled' : '') + ' aria-label="Compte actif" style="width: 18px; height: 18px; min-height: 0"></td>' +
           '<td>' + (p.cree_le ? esc(new Date(p.cree_le).toLocaleDateString('fr-FR')) : '—') + '</td></tr>';
-      }).join('') + (l.length ? '' : '<tr><td colspan="6" class="muted">Aucun compte.</td></tr>') + '</tbody></table></div></div>';
+      }).join('') + (l.length ? '' : '<tr><td colspan="7" class="muted">Aucun compte.</td></tr>') + '</tbody></table></div></div>';
 
     html += '<div class="carte"><h2>Ajouter une personne</h2><p class="small" style="margin: 0">Chaque personne crée elle-même son compte depuis la page de connexion du portail, avec son adresse Harington (@harington.fr, @harington.eu ou @harington-it.fr). Le compte apparaît ici « en attente de validation », sans aucun accès, jusqu\'à ce que vous lui attribuiez un rôle.</p>' +
       '<p class="small" style="margin: 8px 0 0">Lien à envoyer : <a href="' + esc(location.origin) + '/connexion.html">' + esc(location.origin) + '/connexion.html</a></p></div>';
@@ -75,7 +81,7 @@
             return '<td>' + (l.adminSeul ? '<span class="muted">—</span>' : '<input type="checkbox" data-role="' + x.code + '" data-rubrique="' + l.code + '"' + (etat.droits[x.code + '|' + l.code] ? ' checked' : '') + ' aria-label="' + esc(l.nom) + ' pour ' + esc(x.libelle) + '">') + '</td>';
           }).join('') + '</tr>';
       }).join('') + '</tbody></table></div><p class="status" role="status" id="st-matrice"></p>' +
-      '<p class="source">Une rubrique cochée ouvre ses pages en lecture : le rôle voit les chiffres de toute l\'entreprise (pas encore filtrés sur son agence ou son portefeuille). Les modifications (objectifs, agences, RFA, imports) restent réservées à l\'admin.</p></div>';
+      '<p class="source">Une rubrique cochée ouvre ses pages au rôle. Les chiffres sont filtrés par la base : l\'admin et le directeur commercial voient toute l\'entreprise, un responsable d\'agence les affaires de son agence (colonne Agence), un commercial son propre portefeuille (colonne Commercial). Les modifications (objectifs, agences, RFA, imports) restent réservées à l\'admin ; le BP 2027 se saisit par chacun sur son périmètre.</p></div>';
   }
 
   async function maj(id, champs) {
@@ -104,8 +110,20 @@
     document.querySelectorAll('tr[data-id]').forEach(function (tr) {
       var id = tr.dataset.id;
       var r = tr.querySelector('[name=role]'), a = tr.querySelector('[name=agence]'), c = tr.querySelector('[name=actif]');
-      r.addEventListener('change', function () { var ch = { role: r.value }; if (AVEC_AGENCE.indexOf(r.value) < 0) ch.agence = null; maj(id, ch); });
+      r.addEventListener('change', function () {
+        var ch = { role: r.value }, p = etat.profils.find(function (x) { return x.id === id; });
+        if (AVEC_AGENCE.indexOf(r.value) < 0) { ch.agence = null; ch.commercial = null; }
+        else {
+          // Préremplit le portefeuille et l'agence d'après le nom de la personne.
+          var m = membreDe(p);
+          if (m && !p.commercial) ch.commercial = m.nom;
+          if (m && !p.agence) ch.agence = m.agence;
+        }
+        maj(id, ch);
+      });
       if (a) a.addEventListener('change', function () { maj(id, { agence: a.value || null }); });
+      var cm = tr.querySelector('[name=commercial]');
+      if (cm) cm.addEventListener('change', function () { var m = etat.membres.find(function (x) { return x.nom === cm.value; }), p = etat.profils.find(function (x) { return x.id === id; }), ch = { commercial: cm.value || null }; if (m && !p.agence) ch.agence = m.agence; maj(id, ch); });
       c.addEventListener('change', function () { maj(id, { actif: c.checked }); });
     });
     document.querySelectorAll('input[data-rubrique]').forEach(function (c) {
