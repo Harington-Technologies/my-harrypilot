@@ -564,9 +564,10 @@
   }
 
   async function demarrer() {
-    await P.acces('commerce/bp2027.html');
+    var acc = await P.acces('commerce/bp2027.html');
     if (!P.peutVoir('commerce.bp')) { P.refus(); return; }
-    etat.peutEcrire = true;
+    // En simulation, la base refuse toute saisie : la page passe en lecture seule pour ne rien laisser croire enregistré.
+    etat.peutEcrire = !(acc && acc.profil && acc.profil.simulation);
     $('agence').addEventListener('change', function () { etat.agence = $('agence').value; etat.com = ''; listeCommerciaux(); afficher(); });
     $('com').addEventListener('change', function () { etat.com = $('com').value; listeClients(); afficher(); });
     $('client').addEventListener('change', function () { etat.client = $('client').value; afficher(); });
