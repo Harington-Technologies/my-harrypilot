@@ -94,3 +94,6 @@ table.bp input.jours.modifie { border-color: var(--rose, #E6007E); font-weight: 
 label.cloture { display: inline-flex; flex-direction: row; gap: 6px; align-items: center; white-space: nowrap; margin: 0; font-weight: 400; }
 table.bp td.col-cloture { text-align: left; vertical-align: middle; }
 label.cloture input[type=date] { height: 26px; min-height: 0; padding: 0 4px; font-size: 13px; width: auto; }
+button.poubelle { background: none; border: 1px solid transparent; border-radius: 6px; color: var(--texte-2); cursor: pointer; padding: 4px; min-height: 0; line-height: 0; }
+button.poubelle:hover, button.poubelle:focus-visible { color: #C4002B; border-color: currentColor; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

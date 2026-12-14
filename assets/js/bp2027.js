@@ -117,7 +117,7 @@
         l.proba = s && s.probabilite != null ? Number(s.probabilite) : 100;
         l.nouvelle = !!l.nouvelle;
         l.cat = l.nouvelle ? 'nb' : 'emb';
-        l.inclus = s ? !!s.inclus : l.inclusDefaut;
+        l.inclus = l.nouvelle ? true : s ? !!s.inclus : l.inclusDefaut;
         l.saisie = !!s;
         // Prix de vente et coût par jour : ceux de VSA, sauf s'ils ont été mis à jour dans le BP.
         l.pvSrc = l.pv; l.cjSrc = l.cj;
@@ -348,7 +348,8 @@
             '<td><input type="number" class="jours" min="0" step="10" value="' + Math.round(l.cj) + '" data-cj="' + k + '" aria-label="Coût par jour ' + esc(l.collaborateur) + '"' + ro + '></td><td>' + eur(l.pv - l.cj) + '</td>' +
             '<td><input type="number" class="jours" min="0" max="366" step="0.5" value="' + (Number(l.jours) || 0) + '" data-jours="' + k + '" aria-label="Jours prévus ' + esc(l.collaborateur) + '"' + ro + (l.inclus ? '' : ' disabled') + '></td>' +
             '<td>' + (l.inclus ? eur(l.ca) : '—') + '</td><td>' + (l.inclus ? eur(l.marge) : '—') + '</td><td>' + (l.inclus ? tx(l.marge, l.ca) : '') + '</td>' +
-            '<td><input type="checkbox" data-inclus="' + k + '"' + (l.inclus ? ' checked' : '') + ro + ' aria-label="Inclure ' + esc(l.collaborateur) + ' dans le BP"></td></tr>';
+            (l.nouvelle ? '<td>' + (etat.peutEcrire ? '<button type="button" class="poubelle" data-suppr-ligne="' + k + '" title="Supprimer ce consultant" aria-label="Supprimer ' + esc(l.collaborateur) + ' de ' + esc(l.objet || 'cette affaire') + '"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>' : '') + '</td></tr>'
+              : '<td><input type="checkbox" data-inclus="' + k + '"' + (l.inclus ? ' checked' : '') + ro + ' aria-label="Inclure ' + esc(l.collaborateur) + ' dans le BP"></td></tr>');
         }).join('');
         return trn;
       }
@@ -375,7 +376,7 @@
       }
       return tr;
     }).join('');
-    var tete = '<div class="tableau"><table class="bp"><thead><tr><th>Affaire / collaborateur</th><th>PV / jour</th><th>Coût / jour</th><th>Marge / jour</th><th>Jours ' + ANNEE + '</th><th>CA</th><th>Marge</th><th>%</th><th>Inclus</th></tr></thead><tbody>';
+    var tete = '<div class="tableau"><table class="bp"><thead><tr><th>Affaire / collaborateur</th><th>PV / jour</th><th>Coût / jour</th><th>Marge / jour</th><th>Jours ' + ANNEE + '</th><th>CA</th><th>Marge</th><th>%</th><th>' + (nbSeul ? '<span class="sr-only">Supprimer</span>' : 'Inclus') + '</th></tr></thead><tbody>';
     if (nbSeul) {
       if (!aff.length) return '';
       var tn = somme(vis);
@@ -498,6 +499,18 @@
     });
     document.querySelectorAll('[data-proba]').forEach(function (sel) {
       sel.addEventListener('change', function () { var ls = parAffaire(sel.dataset.proba); ls.forEach(function (l) { l.proba = Number(sel.value); }); afficher(); enregistrer(ls); });
+    });
+    document.querySelectorAll('[data-suppr-ligne]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        var l = trouver(b.dataset.supprLigne);
+        if (!l) return;
+        var reste = etat.lignes.filter(function (x) { return x.affaire === l.affaire; }).length;
+        if (!window.confirm('Supprimer ' + l.collaborateur + ' de « ' + (l.objet || l.affaire) + ' » ?' + (reste === 1 ? ' C\'est le dernier consultant : l\'affaire disparaît du BP.' : ''))) return;
+        var r = await db.from('bp_previsionnel').delete().eq('annee', ANNEE).eq('affaire', l.affaire).eq('collaborateur', l.collaborateur);
+        if (r.error) { window.alert('Suppression impossible : ' + P.errText(r.error)); return; }
+        etat.lignes = etat.lignes.filter(function (x) { return x !== l; });
+        afficher();
+      });
     });
     document.querySelectorAll('[data-suppr]').forEach(function (b) {
       b.addEventListener('click', async function () {
