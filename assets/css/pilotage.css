@@ -86,3 +86,6 @@ table.bp input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin
 table.bp tr.ecartee td { color: var(--texte-2); }
 table.bp tr.ecartee td:first-child { text-decoration: line-through; text-decoration-color: var(--bord); }
 .etiquette.alerte { background: #FDE8EE; color: var(--rose-texte); }
+select.mini { min-height: 0; height: 26px; padding: 0 6px; font-size: 13px; }
+#bloc-nb summary { cursor: pointer; }
+#bloc-nb form label { font-size: 13px; }
