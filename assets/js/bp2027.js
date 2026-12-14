@@ -394,8 +394,8 @@
     var opt = function (v, t) { return '<option value="' + v + '"' + (etat.vue === v ? ' selected' : '') + '>' + t + '</option>'; };
     return '<div class="carte"><div class="ligne-titre"><h2>Affaires embarquées ' + ANNEE + ' <span class="muted small">' + n0(aff.length) + '</span></h2>' +
       '<label class="en-ligne">Rechercher<input type="search" id="filtre" value="' + esc(etat.filtre) + '" placeholder="Affaire, client, collaborateur…"></label></div>' +
-      '<div class="actions filtres-affaires"><label>Lignes<select id="vue">' + opt('incluses', 'Incluses dans le BP') + opt('ecartees', 'Écartées') + opt('toutes', 'Toutes') + '</select></label>' +
-      '<button type="button" class="bouton secondaire" id="tout-ouvrir">Tout déplier</button><button type="button" class="bouton secondaire" id="tout-fermer">Tout replier</button>' +
+      '<div class="barre-bp"><span class="groupe-barre"><select id="vue" class="mini" aria-label="Lignes affichées">' + opt('incluses', 'Incluses') + opt('ecartees', 'Écartées') + opt('toutes', 'Toutes') + '</select>' +
+      '<button type="button" class="bouton secondaire mini" id="tout-ouvrir">Déplier</button><button type="button" class="bouton secondaire mini" id="tout-fermer">Replier</button></span>' +
       (etat.peutEcrire ? masse() : '') +
       '<span class="small muted" id="statut-saisie" role="status"></span></div>' +
       tete + (corps || '<tr><td colspan="9" class="muted">Aucune affaire.</td></tr>') + '</tbody></table></div></div>';
@@ -418,13 +418,13 @@
   function masse() {
     var cl = {};
     etat.lignes.filter(function (l) { return !l.nouvelle && !l.signee && l.inclus && dansAgence(l) && (!etat.com || l.cle === etat.com); }).forEach(function (l) { if (l.client) cl[l.client] = (cl[l.client] || 0) + 1; });
-    return '<span class="masse"><label class="en-ligne">Client<select id="masse-client"><option value="">Toutes les lignes affichées</option>' +
-      Object.keys(cl).sort().map(function (c) { return '<option value="' + esc(c) + '"' + (c === etat.client ? ' selected' : '') + '>' + esc(c) + ' (' + cl[c] + ')</option>'; }).join('') + '</select></label>' +
-      '<label class="en-ligne">Jours / consultant sur ' + ANNEE + '<input type="number" id="jours-masse" min="0" max="366" step="0.5" value="' + JOURS_DEFAUT + '" style="width: 80px"></label>' +
-      '<button type="button" class="bouton secondaire" id="appliquer">Appliquer</button></span>' +
-      '<span class="masse"><label class="en-ligne">Hausse PV<input type="number" id="hausse-pv" step="0.5" value="0" style="width: 70px"> %</label>' +
-      '<label class="en-ligne">Hausse coût<input type="number" id="hausse-cj" step="0.5" value="0" style="width: 70px"> %</label>' +
-      '<button type="button" class="bouton secondaire" id="appliquer-hausse">Appliquer aux prix VSA</button></span>';
+    return '<span class="groupe-barre"><select id="masse-client" class="mini" aria-label="Client"><option value="">Tous les clients</option>' +
+      Object.keys(cl).sort().map(function (c) { return '<option value="' + esc(c) + '"' + (c === etat.client ? ' selected' : '') + '>' + esc(c) + ' (' + cl[c] + ')</option>'; }).join('') + '</select>' +
+      '<label class="barre-champ">Jours<input type="number" id="jours-masse" class="mini" min="0" max="366" step="0.5" value="' + JOURS_DEFAUT + '" aria-label="Jours par consultant sur ' + ANNEE + '"></label>' +
+      '<button type="button" class="bouton secondaire mini" id="appliquer">Appliquer</button></span>' +
+      '<span class="groupe-barre"><label class="barre-champ">PV +<input type="number" id="hausse-pv" class="mini" step="0.5" value="0" aria-label="Hausse du PV en %">%</label>' +
+      '<label class="barre-champ">Coût +<input type="number" id="hausse-cj" class="mini" step="0.5" value="0" aria-label="Hausse du coût en %">%</label>' +
+      '<button type="button" class="bouton secondaire mini" id="appliquer-hausse" title="Hausse appliquée aux prix VSA">Appliquer</button></span>';
   }
 
   // Lignes embarquées visibles (filtres agence, commercial, client et recherche) touchées par une saisie en masse.
