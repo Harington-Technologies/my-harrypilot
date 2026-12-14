@@ -89,3 +89,7 @@ table.bp tr.ecartee td:first-child { text-decoration: line-through; text-decorat
 select.mini { min-height: 0; height: 26px; padding: 0 6px; font-size: 13px; }
 #bloc-nb summary { cursor: pointer; }
 #bloc-nb form label { font-size: 13px; }
+table.bp input.jours.modifie { border-color: var(--rose, #E6007E); font-weight: 600; }
+.masse { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+label.cloture { display: inline-flex; gap: 4px; align-items: center; margin-left: 8px; }
+label.cloture input[type=date] { height: 26px; min-height: 0; padding: 0 4px; font-size: 13px; width: auto; }
