@@ -322,10 +322,10 @@
       if (a.cat === 'nb' || a.signee) {
         var ka = esc(a.ref), sg = etat.signees[a.ref] || {};
         var trn = entete + (a.signee ? '<tr class="affaire"><td><span class="etiquette">signée · sans production</span> <strong>' + esc(a.ref) + '</strong> <span class="small">' + esc(a.client || '') + '</span> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
-          '<span class="small" style="display: block; margin-top: 4px">' + esc(a.objet || '') + ' · du ' + dateFr(sg.dd) + ' au ' + dateFr(sg.df) + champCloture(a) +
+          '<span class="small" style="display: block; margin-top: 4px">' + esc(a.objet || '') + ' · du ' + dateFr(sg.dd) + ' au ' + dateFr(sg.df) +
           (a.lignes.some(function (l) { return !l.pv; }) ? ' · <span class="etiquette alerte">PV et coût à saisir</span>' : '') +
           (etat.peutEcrire ? ' · <button type="button" class="lien" data-plus="' + ka + '">+ consultant</button>' : '') + '</span></td>' +
-          '<td></td><td></td><td></td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>' :
+          '<td colspan="3" class="col-cloture">' + champCloture(a) + '</td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>' :
           '<tr class="affaire"><td><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="small">' + esc(a.client || '') + '</span> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
           '<span class="small" style="display: block; margin-top: 4px">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + '>' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
           ' · Probabilité <select class="mini" data-proba="' + ka + '"' + ro + '>' + [100, 90, 75, 50, 25, 10].concat([a.proba]).filter(function (v, i, t) { return t.indexOf(v) === i; }).sort(function (x, y) { return y - x; }).map(function (p) { return '<option value="' + p + '"' + (p === a.proba ? ' selected' : '') + '>' + p + ' %</option>'; }).join('') + '</select>' +
@@ -345,8 +345,8 @@
       var tr = entete + '<tr class="affaire"><td><button type="button" class="deplier" aria-expanded="' + ouvert + '" data-aff="' + esc(a.ref) + '"><span class="chevron-t" aria-hidden="true"></span>' + esc(a.ref) + '</button> ' +
         (a.mode && !/REGIE/i.test(a.mode) ? '<span class="etiquette">' + esc(a.mode.toLowerCase()) + '</span> ' : '') +
         (/TERMIN/i.test(a.etatVsa) ? '<span class="etiquette">terminée</span> ' : '') +
-        '<span class="small">' + esc(a.client || '') + '</span> <span class="muted small">' + esc(a.commercial || '') + '</span>' + champCloture(a) + '</td>' +
-        '<td></td><td></td><td></td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>';
+        '<span class="small">' + esc(a.client || '') + '</span> <span class="muted small">' + esc(a.commercial || '') + '</span></td>' +
+        '<td colspan="3" class="col-cloture">' + champCloture(a) + '</td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>';
       if (ouvert) {
         tr += a.lignes.sort(function (x, y) { return x.collaborateur < y.collaborateur ? -1 : 1; }).map(function (l) {
           var c = etat.parCollab[l.collaborateur], dbl = l.inclus && c && c.n > 1 && c.j > JOURS_DEFAUT;
@@ -386,7 +386,7 @@
   function champCloture(a) {
     var d = a.lignes[0] && a.lignes[0].dateFin;
     if (!etat.peutEcrire && !d) return '';
-    return ' <label class="small cloture">' + (d ? '<span class="etiquette alerte">clôture</span> ' : '') + 'Fin ' + ANNEE + ' <input type="date" class="mini" min="' + ANNEE + '-01-01" max="' + ANNEE + '-12-31" value="' + esc(d || '') + '" data-cloture="' + esc(a.ref) + '"' + (etat.peutEcrire ? '' : ' disabled') + ' aria-label="Date de clôture de ' + esc(a.ref) + '"></label>';
+    return '<label class="small cloture">' + (d ? '<span class="etiquette alerte">clôture</span> ' : '') + 'Fin ' + ANNEE + ' <input type="date" class="mini" min="' + ANNEE + '-01-01" max="' + ANNEE + '-12-31" value="' + esc(d || '') + '" data-cloture="' + esc(a.ref) + '"' + (etat.peutEcrire ? '' : ' disabled') + ' aria-label="Date de clôture de ' + esc(a.ref) + '"></label>';
   }
   function champPrix(q, k, l) {
     var v = q === 'pv' ? l.pv : l.cj, src = q === 'pv' ? l.pvSrc : l.cjSrc, nom = q === 'pv' ? 'PV' : 'Coût';

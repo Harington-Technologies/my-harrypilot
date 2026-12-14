@@ -91,5 +91,6 @@ select.mini { min-height: 0; height: 26px; padding: 0 6px; font-size: 13px; }
 #bloc-nb form label { font-size: 13px; }
 table.bp input.jours.modifie { border-color: var(--rose, #E6007E); font-weight: 600; }
 .masse { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
-label.cloture { display: inline-flex; gap: 4px; align-items: center; margin-left: 8px; }
+label.cloture { display: inline-flex; flex-direction: row; gap: 6px; align-items: center; white-space: nowrap; margin: 0; font-weight: 400; }
+table.bp td.col-cloture { text-align: left; vertical-align: middle; }
 label.cloture input[type=date] { height: 26px; min-height: 0; padding: 0 4px; font-size: 13px; width: auto; }
