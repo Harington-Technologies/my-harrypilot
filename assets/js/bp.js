@@ -59,8 +59,8 @@
 
   function listes() {
     var ag = $('agence');
-    ag.innerHTML = '<option value="">Toutes les agences</option>' + etat.agences.map(function (a) { return '<option value="' + esc(a.code) + '"' + (a.code === etat.agence ? ' selected' : '') + '>' + esc(a.nom) + '</option>'; }).join('') +
-      (etat.lignes.some(function (l) { return !l.agence; }) ? '<option value="-"' + (etat.agence === '-' ? ' selected' : '') + '>Sans agence</option>' : '');
+    ag.innerHTML = '<option value="">' + (P.portee().total ? 'Toutes les agences' : 'Mon périmètre') + '</option>' + etat.agences.map(function (a) { return '<option value="' + esc(a.code) + '"' + (a.code === etat.agence ? ' selected' : '') + '>' + esc(a.nom) + '</option>'; }).join('') +
+      (P.portee().total && etat.lignes.some(function (l) { return !l.agence; }) ? '<option value="-"' + (etat.agence === '-' ? ' selected' : '') + '>Sans agence</option>' : '');
     listeCommerciaux();
     var mois = {}; etat.lignes.forEach(function (l) { mois[l.mois] = 1; });
     var ms = Object.keys(mois).map(Number).sort(function (a, b) { return a - b; });
@@ -74,7 +74,7 @@
     etat.lignes.filter(dansAgence).forEach(function (l) { if (!noms[l.cle] || l.nature_ligne === 'collaborateur') noms[l.cle] = l.commercial || 'Sans commercial'; });
     var cles = Object.keys(noms).sort();
     if (etat.com && !noms[etat.com]) etat.com = '';
-    $('com').innerHTML = '<option value="">Tous les commerciaux</option>' + cles.map(function (k) { return '<option value="' + esc(k) + '"' + (k === etat.com ? ' selected' : '') + '>' + esc(noms[k]) + '</option>'; }).join('');
+    $('com').innerHTML = '<option value="">' + (P.portee().total ? 'Tous les commerciaux' : 'Mon périmètre') + '</option>' + cles.map(function (k) { return '<option value="' + esc(k) + '"' + (k === etat.com ? ' selected' : '') + '>' + esc(noms[k]) + '</option>'; }).join('');
     listeClients();
   }
   function listeClients() {
