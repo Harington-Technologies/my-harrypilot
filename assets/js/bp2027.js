@@ -329,6 +329,17 @@
       }
       if (a.cat === 'nb' || a.signee) {
         var ka = esc(a.ref), sg = etat.signees[a.ref] || {};
+        // New business à un seul consultant : l'affaire et le consultant tiennent sur une seule ligne.
+        if (!a.signee && a.lignes.length === 1) {
+          var l1 = a.lignes[0], k1 = esc(cleLigne(l1));
+          return entete + '<tr class="affaire collab"><td><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
+            ' <label class="small cloture">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + ' aria-label="Mois de démarrage de ' + esc(a.objet || a.ref) + '">' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m.slice(0, 4) + (m.length > 4 ? '.' : '') + '</option>'; }).join('') + '</select></label></td>' +
+            '<td><input type="number" class="jours" min="0" step="10" value="' + Math.round(l1.pv) + '" data-pv="' + k1 + '" aria-label="PV par jour de ' + esc(a.objet || '') + '"' + ro + '></td>' +
+            '<td><input type="number" class="jours" min="0" step="10" value="' + Math.round(l1.cj) + '" data-cj="' + k1 + '" aria-label="Coût par jour de ' + esc(a.objet || '') + '"' + ro + '></td><td>' + eur(l1.pv - l1.cj) + '</td>' +
+            '<td><input type="number" class="jours" min="0" max="366" step="0.5" value="' + (Number(l1.jours) || 0) + '" data-jours="' + k1 + '" aria-label="Jours prévus de ' + esc(a.objet || '') + '"' + ro + '></td>' +
+            '<td>' + eur(l1.ca) + '</td><td>' + eur(l1.marge) + '</td><td>' + tx(l1.marge, l1.ca) + '</td>' +
+            '<td>' + (etat.peutEcrire ? '<button type="button" class="poubelle" data-suppr="' + ka + '" title="Supprimer cette affaire" aria-label="Supprimer ' + esc(a.objet || 'cette affaire') + '"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>' : '') + '</td></tr>';
+        }
         var trn = entete + (a.signee ? '<tr class="affaire"><td><span class="etiquette">signée · sans production</span> <strong>' + esc(a.ref) + '</strong> <span class="small">' + esc(a.client || '') + '</span> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
           '<span class="small" style="display: block; margin-top: 4px">' + esc(a.objet || '') + ' · du ' + dateFr(sg.dd) + ' au ' + dateFr(sg.df) +
           (a.lignes.some(function (l) { return !l.pv; }) ? ' · <span class="etiquette alerte">PV et coût à saisir</span>' : '') +
