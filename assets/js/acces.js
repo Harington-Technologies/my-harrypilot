@@ -40,7 +40,7 @@
       '<label class="en-ligne">Rôle<select id="f-role"><option value="">Tous</option>' + etat.roles.map(function (x) { return '<option value="' + x.code + '"' + (x.code === etat.role ? ' selected' : '') + '>' + esc(x.libelle) + ' (' + (parRole[x.code] || 0) + ')</option>'; }).join('') + '</select></label>' +
       '<label class="en-ligne">Rechercher<input type="search" id="f-texte" value="' + esc(etat.filtre) + '" placeholder="Nom ou e-mail"></label></div></div>' +
       '<p class="status" role="status" id="st"></p>' +
-      '<div class="tableau"><table><thead><tr><th>Personne</th><th>E-mail</th><th>Rôle</th><th>Agence</th><th>Commercial</th><th>Actif</th><th>Créé le</th></tr></thead><tbody>' +
+      '<div class="tableau"><table><thead><tr><th>Personne</th><th>E-mail</th><th>Rôle</th><th>Agence</th><th>Commercial</th><th>Actif</th><th>Créé le</th><th></th></tr></thead><tbody>' +
       l.map(function (p) {
         var moi = p.id === etat.moi;
         return '<tr data-id="' + p.id + '"><td>' + esc(nom(p)) + (moi ? ' <span class="etiquette">vous</span>' : '') + '</td><td>' + esc(p.email) + '</td>' +
@@ -48,18 +48,36 @@
           '<td>' + (AVEC_AGENCE.indexOf(p.role) >= 0 ? '<select name="agence" aria-label="Agence de ' + esc(nom(p)) + '"><option value="">—</option>' + etat.agences.map(function (a) { return '<option value="' + esc(a.code) + '"' + (a.code === p.agence ? ' selected' : '') + '>' + esc(a.nom) + '</option>'; }).join('') + '</select>' : '<span class="muted">—</span>') + '</td>' +
           '<td>' + (AVEC_AGENCE.indexOf(p.role) >= 0 ? '<select name="commercial" aria-label="Portefeuille de ' + esc(nom(p)) + '"><option value="">—</option>' + etat.membres.map(function (m) { return '<option value="' + esc(m.nom) + '"' + (m.nom === p.commercial ? ' selected' : '') + '>' + esc(m.nom) + '</option>'; }).join('') + '</select>' + (p.role === 'commercial' && !p.commercial ? ' <span class="etiquette alerte">à choisir</span>' : '') : '<span class="muted">—</span>') + '</td>' +
           '<td><input type="checkbox" name="actif"' + (p.actif ? ' checked' : '') + (moi ? ' disabled' : '') + ' aria-label="Compte actif" style="width: 18px; height: 18px; min-height: 0"></td>' +
-          '<td>' + (p.cree_le ? esc(new Date(p.cree_le).toLocaleDateString('fr-FR')) : '—') + '</td></tr>';
-      }).join('') + (l.length ? '' : '<tr><td colspan="7" class="muted">Aucun compte.</td></tr>') + '</tbody></table></div></div>';
+          '<td>' + (p.cree_le ? esc(new Date(p.cree_le).toLocaleDateString('fr-FR')) : '—') + '</td>' +
+          '<td>' + (!moi && p.actif && p.role !== 'en_attente' && p.role !== 'admin' ? '<button type="button" class="lien" data-simuler="' + p.id + '">Voir comme</button>' : '') + '</td></tr>';
+      }).join('') + (l.length ? '' : '<tr><td colspan="8" class="muted">Aucun compte.</td></tr>') + '</tbody></table></div></div>';
 
     html += '<div class="carte"><h2>Ajouter une personne</h2><p class="small" style="margin: 0">Chaque personne crée elle-même son compte depuis la page de connexion du portail, avec son adresse Harington (@harington.fr, @harington.eu ou @harington-it.fr). Le compte apparaît ici « en attente de validation », sans aucun accès, jusqu\'à ce que vous lui attribuiez un rôle.</p>' +
       '<p class="small" style="margin: 8px 0 0">Lien à envoyer : <a href="' + esc(location.origin) + '/connexion.html">' + esc(location.origin) + '/connexion.html</a></p></div>';
 
+    html += simulateur();
     html += matrice();
     html += '<div class="carte"><h2>Rôles</h2><div class="tableau"><table><thead><tr><th>Rôle</th><th>Espace</th><th>Accès</th><th>Comptes</th></tr></thead><tbody>' +
       etat.roles.map(function (x) { return '<tr><td>' + esc(x.libelle) + '</td><td>' + esc(x.espace || '—') + '</td><td style="white-space: normal">' + esc(x.description || '') + '</td><td>' + (parRole[x.code] || 0) + '</td></tr>'; }).join('') +
       '</tbody></table></div><p class="source">Ce que chaque rôle voit se règle dans « Rubriques visibles par rôle » ci-dessus.</p></div>';
     $('contenu').innerHTML = html;
     brancher();
+  }
+
+  // Simulation d'un profil type : rôle, agence et portefeuille, sans compte existant.
+  function simulateur() {
+    var roles = etat.roles.filter(function (x) { return x.code !== 'admin' && x.code !== 'en_attente'; });
+    return '<div class="carte"><h2>Simuler un profil</h2><p class="small" style="margin: 0 0 12px">Voyez le portail exactement comme une personne de ce profil : menu, rubriques et chiffres filtrés par la base. Lecture seule ; un bandeau en haut de chaque page permet d\'arrêter. Pour un compte existant, utilisez « Voir comme » dans le tableau ci-dessus.</p>' +
+      '<form id="form-sim" class="en-ligne">' +
+      '<label>Rôle<select id="sim-role">' + roles.map(function (x) { return '<option value="' + x.code + '"' + (x.code === 'commercial' ? ' selected' : '') + '>' + esc(x.libelle) + '</option>'; }).join('') + '</select></label>' +
+      '<label>Agence<select id="sim-agence"><option value="">—</option>' + etat.agences.map(function (a) { return '<option value="' + esc(a.code) + '">' + esc(a.nom) + '</option>'; }).join('') + '</select></label>' +
+      '<label>Commercial<select id="sim-com"><option value="">—</option>' + etat.membres.map(function (m) { return '<option value="' + esc(m.nom) + '">' + esc(m.nom) + ' (' + esc(m.agence) + ')</option>'; }).join('') + '</select></label>' +
+      '<button type="submit" class="bouton">Voir le portail comme ce profil</button></form><p class="status" role="status" id="st-sim"></p></div>';
+  }
+  async function simuler(sim) {
+    var r = await db.from('simulations').upsert(Object.assign({ admin_id: etat.moi, depuis: new Date().toISOString() }, sim), { onConflict: 'admin_id' });
+    if (r.error) { P.setStatus($('st-sim') || $('st'), P.errText(r.error), 'error'); return; }
+    location.href = P.racine + (sim.role === 'directeur' || sim.role === 'responsable_agence' || sim.role === 'commercial' ? 'commerce/bilan.html' : 'commerce/index.html');
   }
 
   // Matrice rubriques × rôles : coche = la rubrique apparaît dans le menu du rôle et ses pages lui sont ouvertes en lecture.
@@ -107,6 +125,24 @@
   }
 
   function brancher() {
+    document.querySelectorAll('[data-simuler]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var p = etat.profils.find(function (x) { return x.id === b.dataset.simuler; });
+        if (p) simuler({ role: p.role, agence: p.agence || null, commercial: p.commercial || null, libelle: nom(p) });
+      });
+    });
+    var fs = $('form-sim');
+    if (fs) {
+      $('sim-com').addEventListener('change', function () { var m = etat.membres.find(function (x) { return x.nom === $('sim-com').value; }); if (m && !$('sim-agence').value) $('sim-agence').value = m.agence; });
+      fs.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var role = $('sim-role').value, ag = $('sim-agence').value || null, com = $('sim-com').value || null;
+        if (role === 'commercial' && !com) { P.setStatus($('st-sim'), 'Choisissez le commercial dont vous voulez voir le portefeuille.', 'error'); return; }
+        if (role === 'responsable_agence' && !ag) { P.setStatus($('st-sim'), 'Choisissez l\'agence du responsable.', 'error'); return; }
+        var lib = com || (ag ? libelle(role) + ' ' + ag : libelle(role));
+        simuler({ role: role, agence: role === 'responsable_agence' ? ag : null, commercial: com, libelle: lib });
+      });
+    }
     document.querySelectorAll('tr[data-id]').forEach(function (tr) {
       var id = tr.dataset.id;
       var r = tr.querySelector('[name=role]'), a = tr.querySelector('[name=agence]'), c = tr.querySelector('[name=actif]');
@@ -142,7 +178,8 @@
 
   async function demarrer() {
     var a = await P.acces('pilotage/acces.html');
-    if (a.profil.role !== 'admin') { location.replace(P.racine + 'commerce/index.html'); return; }
+    if (a.profil.simulation) { $('contenu').innerHTML = '<div class="carte"><p class="vide">Simulation en cours : arrêtez-la avec le bouton du bandeau pour revenir à la gestion des accès.</p></div>'; return; }
+    if (a.profil.role !== 'admin') { location.replace(P.racine + 'commerce/bilan.html'); return; }
     etat.moi = a.profil.id;
     await charger();
   }

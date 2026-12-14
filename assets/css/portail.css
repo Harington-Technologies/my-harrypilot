@@ -91,3 +91,5 @@ tr.total td { font-weight: 600; border-bottom: 0; }
 .cache { display: none !important; }
 .nav ul[hidden] { display: none; }
 .champs label, .champs input { min-width: 0; }
+
+.bandeau.simulation { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: #FFF4D6; border-color: #E8C15A; color: var(--texte); }

@@ -146,6 +146,22 @@
     });
   }
 
+  // ---------- Simulation ----------
+  function bandeauSimulation(profil) {
+    var s = profil.simulation, main = document.querySelector('main');
+    if (!main || document.getElementById('bandeau-simulation')) return;
+    var d = document.createElement('div');
+    d.id = 'bandeau-simulation'; d.className = 'bandeau simulation'; d.setAttribute('role', 'status');
+    d.innerHTML = '<span>Simulation : vous voyez le portail comme <strong>' + esc(s.libelle || s.commercial || profil.libelle_role) + '</strong> — ' + esc(profil.libelle_role) +
+      (s.agence ? ' · agence ' + esc(s.agence) : '') + (s.commercial && s.libelle !== s.commercial ? ' · portefeuille ' + esc(s.commercial) : '') + '. Lecture seule.</span>' +
+      '<button type="button" class="bouton secondaire" id="fin-simulation">Arrêter la simulation</button>';
+    main.insertBefore(d, main.firstChild);
+    document.getElementById('fin-simulation').addEventListener('click', async function () {
+      await db.from('simulations').delete().eq('admin_id', s.admin_id);
+      location.replace(racine + 'pilotage/acces.html');
+    });
+  }
+
   // ---------- Accès ----------
   // Exige une session ; renvoie { session, profil }. options.manager : réservé au directeur et aux admins.
   async function acces(page, options) {
@@ -166,12 +182,19 @@
       document.querySelector('main').innerHTML = '<div class="bandeau">' + (profil && profil.actif ? 'Votre compte est en attente de validation : la direction doit vous attribuer un rôle.' : 'Votre compte n\'est pas encore activé. Contactez l\'administrateur du portail.') + '</div>';
       throw new Error('profil inactif');
     }
+    // Simulation : un admin voit le portail avec le rôle et le périmètre d'un autre profil (filtrage fait par la base).
+    profil.role_reel = profil.role;
+    if (profil.role === 'admin') {
+      var sm = await db.from('simulations').select('*').eq('admin_id', session.user.id).maybeSingle();
+      if (sm.data) { profil.simulation = sm.data; profil.role = sm.data.role; profil.agence = sm.data.agence; profil.commercial = sm.data.commercial; }
+    }
     var rl = await db.from('roles').select('code, libelle').eq('code', profil.role).maybeSingle();
     profil.libelle_role = rl.data ? rl.data.libelle : profil.role;
     droits.admin = profil.role === 'admin';
     droits.profil = profil;
     if (!droits.admin) { var dr = await db.from('acces_rubriques').select('rubrique').eq('role', profil.role); droits.codes = (dr.data || []).map(function (x) { return x.rubrique; }); }
     menu(profil, page);
+    if (profil.simulation) bandeauSimulation(profil);
     if (options.manager && ['directeur', 'responsable_agence', 'admin'].indexOf(profil.role) < 0) {
       location.replace(racine + 'commerce/bilan.html');
       throw new Error('réservé');
