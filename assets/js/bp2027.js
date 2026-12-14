@@ -284,6 +284,7 @@
     return Object.keys(noms).sort().map(function (k) { return '<option value="' + esc(noms[k]) + '"' + (k === sel ? ' selected' : '') + '>' + esc(noms[k]) + '</option>'; }).join('');
   }
   function formulaireNb() {
+    if (etat.simulation) return '<div class="carte"><h2>Ajouter du new business</h2><p class="small" style="margin: 0 0 12px">Saisie désactivée pendant la simulation : vous voyez le BP 2027 comme <strong>' + esc(etat.simulation.libelle || etat.simulation.commercial || '') + '</strong>, en lecture seule. Arrêtez la simulation pour saisir, puis choisissez le commercial dans le formulaire.</p><button type="button" class="bouton secondaire" id="fin-simulation-bp">Arrêter la simulation</button></div>';
     if (!etat.peutEcrire) return '';
     var clients = {}; etat.lignes.forEach(function (l) { if (l.client) clients[l.client] = 1; });
     return '<details class="carte" id="bloc-nb"' + (etat.nbOuvert ? ' open' : '') + '><summary><h2 style="display: inline">Ajouter du new business</h2> <span class="muted small">affaire à signer en ' + ANNEE + '</span></summary>' +
@@ -522,6 +523,8 @@
         afficher();
       });
     });
+    var fsb = $('fin-simulation-bp');
+    if (fsb) fsb.addEventListener('click', async function () { await db.from('simulations').delete().eq('admin_id', etat.simulation.admin_id); location.reload(); });
     var bloc = $('bloc-nb');
     if (bloc) bloc.addEventListener('toggle', function () { etat.nbOuvert = bloc.open; });
     var fd = $('nb-debut');
@@ -580,7 +583,8 @@
     var acc = await P.acces('commerce/bp2027.html');
     if (!P.peutVoir('commerce.bp')) { P.refus(); return; }
     // En simulation, la base refuse toute saisie : la page passe en lecture seule pour ne rien laisser croire enregistré.
-    etat.peutEcrire = !(acc && acc.profil && acc.profil.simulation);
+    etat.simulation = acc && acc.profil && acc.profil.simulation || null;
+    etat.peutEcrire = !etat.simulation;
     $('agence').addEventListener('change', function () { etat.agence = $('agence').value; etat.com = ''; listeCommerciaux(); afficher(); });
     $('com').addEventListener('change', function () { etat.com = $('com').value; listeClients(); afficher(); });
     $('client').addEventListener('change', function () { etat.client = $('client').value; afficher(); });
