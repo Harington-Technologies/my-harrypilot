@@ -153,7 +153,7 @@
     var d = document.createElement('div');
     d.id = 'bandeau-simulation'; d.className = 'bandeau simulation'; d.setAttribute('role', 'status');
     d.innerHTML = '<span>Simulation : vous voyez le portail comme <strong>' + esc(s.libelle || s.commercial || profil.libelle_role) + '</strong> — ' + esc(profil.libelle_role) +
-      (s.agence ? ' · agence ' + esc(s.agence) : '') + (s.commercial && s.libelle !== s.commercial ? ' · portefeuille ' + esc(s.commercial) : '') + '. Lecture seule.</span>' +
+      (s.agence ? ' · agence ' + esc(s.agence) : '') + (s.commercial && s.libelle !== s.commercial ? ' · portefeuille ' + esc(s.commercial) : '') + '. Lecture seule, sauf la saisie du BP 2027 sur ce périmètre.</span>' +
       '<button type="button" class="bouton secondaire" id="fin-simulation">Arrêter la simulation</button>';
     main.insertBefore(d, main.firstChild);
     document.getElementById('fin-simulation').addEventListener('click', async function () {
