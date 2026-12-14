@@ -311,9 +311,19 @@
     if (f) aff = aff.filter(function (a) { return [a.ref, a.client, a.objet, a.commercial].concat(a.lignes.map(function (y) { return y.collaborateur; })).join(' ').toLowerCase().indexOf(f) >= 0; });
     // Embarqué d'abord, puis new business ; dans chaque groupe, par marge décroissante.
     aff.sort(function (a, b) { return (a.cat === 'nb') - (b.cat === 'nb') || (!a.signee) - (!b.signee) || b.s.marge - a.s.marge || (a.ref < b.ref ? -1 : 1); });
+    // New business : regroupé par client (clients par marge décroissante, puis affaires par marge).
+    if (nbSeul) {
+      var mc = {}; aff.forEach(function (a) { mc[a.client] = (mc[a.client] || 0) + a.s.marge; });
+      aff.sort(function (a, b) { return a.client === b.client ? b.s.marge - a.s.marge : mc[b.client] - mc[a.client] || (a.client < b.client ? -1 : 1); });
+    }
     var ro = etat.peutEcrire ? '' : ' disabled', precedent = null;
     var corps = aff.map(function (a) {
       var ouvert = !!etat.ouvertes[a.ref] || !!f || a.cat === 'nb', s = a.s, entete = '';
+      if (nbSeul && a.client !== precedent) {
+        precedent = a.client;
+        var gc = aff.filter(function (x) { return x.client === a.client; }), sc = somme([].concat.apply([], gc.map(function (x) { return x.lignes; })));
+        entete = '<tr class="groupe"><td>' + esc(a.client || 'Sans client') + ' <span class="muted small">' + n0(gc.length) + ' affaire' + (gc.length > 1 ? 's' : '') + '</span></td><td></td><td></td><td></td><td>' + n0(sc.jours) + '</td><td>' + eur(sc.ca) + '</td><td>' + eur(sc.marge) + '</td><td>' + tx(sc.marge, sc.ca) + '</td><td></td></tr>';
+      }
       if (a.cat !== precedent && !nbSeul) {
         precedent = a.cat;
         var gl = aff.filter(function (x) { return x.cat === a.cat; }), gs = somme([].concat.apply([], gl.map(function (x) { return x.lignes; })));
@@ -326,7 +336,7 @@
           (a.lignes.some(function (l) { return !l.pv; }) ? ' · <span class="etiquette alerte">PV et coût à saisir</span>' : '') +
           (etat.peutEcrire ? ' · <button type="button" class="lien" data-plus="' + ka + '">+ consultant</button>' : '') + '</span></td>' +
           '<td colspan="3" class="col-cloture">' + champCloture(a) + '</td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>' :
-          '<tr class="affaire"><td><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="small">' + esc(a.client || '') + '</span> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
+          '<tr class="affaire"><td><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
           '<span class="small" style="display: block; margin-top: 4px">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + '>' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
           ' · Probabilité <select class="mini" data-proba="' + ka + '"' + ro + '>' + [100, 90, 75, 50, 25, 10].concat([a.proba]).filter(function (v, i, t) { return t.indexOf(v) === i; }).sort(function (x, y) { return y - x; }).map(function (p) { return '<option value="' + p + '"' + (p === a.proba ? ' selected' : '') + '>' + p + ' %</option>'; }).join('') + '</select>' +
           (etat.peutEcrire ? ' · <button type="button" class="lien" data-suppr="' + ka + '">Supprimer</button>' : '') + '</span></td>' +
