@@ -327,10 +327,20 @@
       '<label class="en-ligne">Rechercher<input type="search" id="filtre" value="' + esc(etat.filtre) + '" placeholder="Affaire, client, collaborateur…"></label></div>' +
       '<div class="actions filtres-affaires"><label>Lignes<select id="vue">' + opt('incluses', 'Incluses dans le BP') + opt('ecartees', 'Écartées') + opt('toutes', 'Toutes') + '</select></label>' +
       '<button type="button" class="bouton secondaire" id="tout-ouvrir">Tout déplier</button><button type="button" class="bouton secondaire" id="tout-fermer">Tout replier</button>' +
-      (etat.peutEcrire ? '<label class="en-ligne">Appliquer<input type="number" id="jours-masse" min="0" max="366" step="0.5" value="' + JOURS_DEFAUT + '" style="width: 80px"> j</label><button type="button" class="bouton secondaire" id="appliquer">aux lignes embarquées affichées</button>' : '') +
+      (etat.peutEcrire ? masse() : '') +
       '<span class="small muted" id="statut-saisie" role="status"></span></div>' +
       '<div class="tableau"><table class="bp"><thead><tr><th>Affaire / collaborateur</th><th>PV / jour</th><th>Coût / jour</th><th>Marge / jour</th><th>Jours ' + ANNEE + '</th><th>CA</th><th>Marge</th><th>%</th><th>Inclus</th></tr></thead><tbody>' +
       (corps || '<tr><td colspan="9" class="muted">Aucune affaire.</td></tr>') + '</tbody></table></div></div>';
+  }
+
+  // Saisie en masse : un nombre de jours sur l'année pour chaque consultant embarqué d'un client (ou de toutes les lignes affichées).
+  function masse() {
+    var cl = {};
+    etat.lignes.filter(function (l) { return !l.nouvelle && l.inclus && dansAgence(l) && (!etat.com || l.cle === etat.com); }).forEach(function (l) { if (l.client) cl[l.client] = (cl[l.client] || 0) + 1; });
+    return '<span class="masse"><label class="en-ligne">Client<select id="masse-client"><option value="">Toutes les lignes affichées</option>' +
+      Object.keys(cl).sort().map(function (c) { return '<option value="' + esc(c) + '"' + (c === etat.client ? ' selected' : '') + '>' + esc(c) + ' (' + cl[c] + ')</option>'; }).join('') + '</select></label>' +
+      '<label class="en-ligne">Jours / consultant sur ' + ANNEE + '<input type="number" id="jours-masse" min="0" max="366" step="0.5" value="' + JOURS_DEFAUT + '" style="width: 80px"></label>' +
+      '<button type="button" class="bouton secondaire" id="appliquer">Appliquer</button></span>';
   }
 
   async function enregistrer(lignes) {
@@ -419,6 +429,8 @@
     var o = $('tout-ouvrir'), c = $('tout-fermer');
     if (o) o.addEventListener('click', function () { document.querySelectorAll('[data-aff]').forEach(function (b) { etat.ouvertes[b.dataset.aff] = true; }); afficher(); });
     if (c) c.addEventListener('click', function () { etat.ouvertes = {}; afficher(); });
+    var mc = $('masse-client');
+    if (mc) mc.addEventListener('change', function () { etat.client = mc.value; listeClients(); afficher(); var n = $('masse-client'); if (n) n.focus(); });
     var ap = $('appliquer');
     if (ap) ap.addEventListener('click', function () {
       var j = Number($('jours-masse').value);
@@ -426,7 +438,7 @@
       var cibles = etat.lignes.filter(function (l) { return l.inclus && !l.nouvelle && dansAgence(l) && (!etat.com || l.cle === etat.com) && (!etat.client || l.client === etat.client); });
       var fl = etat.filtre.toLowerCase();
       if (fl) cibles = cibles.filter(function (l) { return [l.affaire, l.client, l.objet, l.commercial, l.collaborateur].join(' ').toLowerCase().indexOf(fl) >= 0; });
-      if (!cibles.length || !window.confirm('Mettre ' + j + ' jours sur ' + cibles.length + ' lignes ?')) return;
+      if (!cibles.length || !window.confirm('Mettre ' + j + ' jours sur ' + cibles.length + ' ligne' + (cibles.length > 1 ? 's' : '') + (etat.client ? ' du client ' + etat.client : '') + ' ?')) return;
       cibles.forEach(function (l) { l.jours = j; });
       afficher(); enregistrer(cibles);
     });
