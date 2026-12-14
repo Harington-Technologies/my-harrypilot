@@ -211,6 +211,7 @@
     if (!etat.com) html += tableCommerciaux(perim);
     html += tableMois(perim);
     html += formulaireNb();
+    html += tableAffaires(perim, true);
     html += tableAffaires(perim);
     html += '<p class="source">Base : lignes collaborateur produites en ' + MOIS[etat.moisSource - 2] .toLowerCase() + ' et ' + MOIS[etat.moisSource - 1].toLowerCase() + ' ' + SOURCE + ' (production VSA, mêmes exclusions et réaffectations que le BP). ' +
       'Le PV et le coût par jour viennent du dernier mois produit par le collaborateur sur l\'affaire ; chaque collaborateur est prérempli à ' + JOURS_DEFAUT + ' jours, répartis entre ses affaires au prorata de ses jours du dernier mois s\'il en a plusieurs. ' +
@@ -300,8 +301,10 @@
       '<p class="source">Une ligne est créée par consultant. Les jours se recalculent quand vous changez le mois de démarrage (218 jours au prorata des jours ouvrés restants) ; vous pouvez les modifier.</p></details>';
   }
 
-  function tableAffaires(perim) {
-    var vis = etat.vue === 'toutes' ? perim : etat.vue === 'ecartees' ? perim.filter(function (l) { return !l.inclus; }) : perim.filter(function (l) { return l.inclus; });
+  // nbSeul : la liste du new business saisi, affichée sous le formulaire d'ajout ; sinon les affaires embarquées.
+  function tableAffaires(perim, nbSeul) {
+    var vis = nbSeul ? perim.filter(function (l) { return l.nouvelle; }) : perim.filter(function (l) { return !l.nouvelle; });
+    if (!nbSeul) vis = etat.vue === 'toutes' ? vis : etat.vue === 'ecartees' ? vis.filter(function (l) { return !l.inclus; }) : vis.filter(function (l) { return l.inclus; });
     var f = etat.filtre.toLowerCase();
     var g = grouper(vis, function (l) { return l.affaire; });
     var aff = Object.keys(g).map(function (k) { var x = g[k]; return { ref: k, lignes: x, s: somme(x), client: x[0].client, objet: x[0].objet, commercial: x[0].commercial, mode: x[0].mode, etatVsa: x[0].etatVsa, cat: x[0].cat, debut: x[0].debut, proba: x[0].proba, signee: x[0].signee }; });
@@ -311,7 +314,7 @@
     var ro = etat.peutEcrire ? '' : ' disabled', precedent = null;
     var corps = aff.map(function (a) {
       var ouvert = !!etat.ouvertes[a.ref] || !!f || a.cat === 'nb', s = a.s, entete = '';
-      if (a.cat !== precedent) {
+      if (a.cat !== precedent && !nbSeul) {
         precedent = a.cat;
         var gl = aff.filter(function (x) { return x.cat === a.cat; }), gs = somme([].concat.apply([], gl.map(function (x) { return x.lignes; })));
         entete = '<tr class="groupe"><td>' + (a.cat === 'nb' ? 'New business (pondéré)' : 'Embarqué') + ' <span class="muted small">' + n0(gl.length) + ' affaires</span></td><td></td><td></td><td></td><td>' + n0(gs.jours) + '</td><td>' + eur(gs.ca) + '</td><td>' + eur(gs.marge) + '</td><td>' + tx(gs.marge, gs.ca) + '</td><td></td></tr>';
@@ -362,15 +365,20 @@
       }
       return tr;
     }).join('');
+    var tete = '<div class="tableau"><table class="bp"><thead><tr><th>Affaire / collaborateur</th><th>PV / jour</th><th>Coût / jour</th><th>Marge / jour</th><th>Jours ' + ANNEE + '</th><th>CA</th><th>Marge</th><th>%</th><th>Inclus</th></tr></thead><tbody>';
+    if (nbSeul) {
+      if (!aff.length) return '';
+      var tn = somme(vis);
+      return '<div class="carte"><h2>New business ' + ANNEE + ' <span class="muted small">' + n0(aff.length) + ' affaire' + (aff.length > 1 ? 's' : '') + ' · CA pondéré ' + eur(tn.ca) + ' · marge pondérée ' + eur(tn.marge) + '</span></h2>' + tete + corps + '</tbody></table></div></div>';
+    }
     var opt = function (v, t) { return '<option value="' + v + '"' + (etat.vue === v ? ' selected' : '') + '>' + t + '</option>'; };
-    return '<div class="carte"><div class="ligne-titre"><h2>Affaires ' + ANNEE + ' <span class="muted small">' + n0(aff.length) + '</span></h2>' +
+    return '<div class="carte"><div class="ligne-titre"><h2>Affaires embarquées ' + ANNEE + ' <span class="muted small">' + n0(aff.length) + '</span></h2>' +
       '<label class="en-ligne">Rechercher<input type="search" id="filtre" value="' + esc(etat.filtre) + '" placeholder="Affaire, client, collaborateur…"></label></div>' +
       '<div class="actions filtres-affaires"><label>Lignes<select id="vue">' + opt('incluses', 'Incluses dans le BP') + opt('ecartees', 'Écartées') + opt('toutes', 'Toutes') + '</select></label>' +
       '<button type="button" class="bouton secondaire" id="tout-ouvrir">Tout déplier</button><button type="button" class="bouton secondaire" id="tout-fermer">Tout replier</button>' +
       (etat.peutEcrire ? masse() : '') +
       '<span class="small muted" id="statut-saisie" role="status"></span></div>' +
-      '<div class="tableau"><table class="bp"><thead><tr><th>Affaire / collaborateur</th><th>PV / jour</th><th>Coût / jour</th><th>Marge / jour</th><th>Jours ' + ANNEE + '</th><th>CA</th><th>Marge</th><th>%</th><th>Inclus</th></tr></thead><tbody>' +
-      (corps || '<tr><td colspan="9" class="muted">Aucune affaire.</td></tr>') + '</tbody></table></div></div>';
+      tete + (corps || '<tr><td colspan="9" class="muted">Aucune affaire.</td></tr>') + '</tbody></table></div></div>';
   }
 
   // Saisie en masse : un nombre de jours sur l'année pour chaque consultant embarqué d'un client (ou de toutes les lignes affichées).
@@ -510,7 +518,6 @@
       }
       etat.lignes = etat.lignes.concat(nouvelles);
       afficher(); enregistrer(nouvelles);
-      var st = $('statut-saisie'); if (st) st.scrollIntoView({ block: 'center' });
     });
     document.querySelectorAll('[data-inclus]').forEach(function (c) {
       c.addEventListener('change', function () { var l = trouver(c.dataset.inclus); if (!l) return; l.inclus = c.checked; afficher(); enregistrer([l]); });
