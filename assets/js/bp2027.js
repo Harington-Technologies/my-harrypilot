@@ -332,7 +332,7 @@
         // New business à un seul consultant : l'affaire et le consultant tiennent sur une seule ligne.
         if (!a.signee && a.lignes.length === 1) {
           var l1 = a.lignes[0], k1 = esc(cleLigne(l1));
-          return entete + '<tr class="affaire collab"><td><div class="nb-ligne"><span><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="small">' + esc(a.client || '') + '</span></span>' +
+          return entete + '<tr class="affaire collab"><td><div class="nb-ligne"><span title="' + esc((a.objet || '') + ' — ' + (a.client || '')) + '"><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="small">' + esc(a.client || '') + '</span></span>' +
             '<label class="small cloture">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + ' aria-label="Mois de démarrage de ' + esc(a.objet || a.ref) + '">' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m.slice(0, 4) + (m.length > 4 ? '.' : '') + '</option>'; }).join('') + '</select></label></div></td>' +
             '<td><input type="number" class="jours" min="0" step="10" value="' + Math.round(l1.pv) + '" data-pv="' + k1 + '" aria-label="PV par jour de ' + esc(a.objet || '') + '"' + ro + '></td>' +
             '<td><input type="number" class="jours" min="0" step="10" value="' + Math.round(l1.cj) + '" data-cj="' + k1 + '" aria-label="Coût par jour de ' + esc(a.objet || '') + '"' + ro + '></td><td>' + eur(l1.pv - l1.cj) + '</td>' +
