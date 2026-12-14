@@ -62,7 +62,7 @@
     var lignes = [];
     P.MENU.forEach(function (sec) {
       sec.groupes.forEach(function (g) {
-        if (g.sous) { lignes.push({ titre: g.nom }); g.sous.forEach(function (x) { lignes.push(x); }); }
+        if (g.sous) { lignes.push({ titre: g.nom }); g.sous.forEach(function (x) { if (!lignes.some(function (y) { return y.code === x.code; })) lignes.push(x); }); }
         else lignes.push(g);
       });
     });

@@ -84,6 +84,7 @@
         { code: 'commerce.weekly', nom: 'Weekly', href: 'commerce/index.html', avenir: true },
         { code: 'commerce.objectifs', nom: 'Objectifs et primes', href: 'commerce/objectifs.html' },
         { code: 'commerce.bp', nom: 'BP', href: 'commerce/bp.html' },
+        { code: 'commerce.bp', nom: 'BP 2027', href: 'commerce/bp2027.html' },
         { code: 'commerce.bilan', nom: 'Bilan', href: 'commerce/bilan.html' },
         { code: 'commerce.agences', nom: 'Agences', href: 'commerce/agences.html' },
         { code: 'commerce.rfa', nom: 'RFA', href: 'commerce/rfa.html' }

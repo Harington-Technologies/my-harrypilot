@@ -79,3 +79,10 @@ table.matrice th:not(:first-child) { white-space: normal; font-size: 11px; text-
 table.matrice td:not(:first-child) { text-align: center; }
 table.matrice input[type=checkbox] { width: 18px; height: 18px; min-height: 0; }
 table.matrice tr.groupe td { background: var(--fond); font-weight: 600; }
+
+table.bp input.jours { width: 72px; height: 28px; min-height: 0; padding: 2px 6px; text-align: right; font-size: 13px; }
+table.bp tr.collab td { padding-top: 4px; padding-bottom: 4px; }
+table.bp input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin: 0; }
+table.bp tr.ecartee td { color: var(--texte-2); }
+table.bp tr.ecartee td:first-child { text-decoration: line-through; text-decoration-color: var(--bord); }
+.etiquette.alerte { background: #FDE8EE; color: var(--rose-texte); }
