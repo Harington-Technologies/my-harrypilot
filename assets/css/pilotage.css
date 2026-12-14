@@ -97,3 +97,5 @@ label.cloture input[type=date] { height: 26px; min-height: 0; padding: 0 4px; fo
 button.poubelle { background: none; border: 1px solid transparent; border-radius: 6px; color: var(--texte-2); cursor: pointer; padding: 4px; min-height: 0; line-height: 0; }
 button.poubelle:hover, button.poubelle:focus-visible { color: #C4002B; border-color: currentColor; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nb-ligne { max-width: 440px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nb-ligne > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

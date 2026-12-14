@@ -309,18 +309,18 @@
     if (f) aff = aff.filter(function (a) { return [a.ref, a.client, a.objet, a.commercial].concat(a.lignes.map(function (y) { return y.collaborateur; })).join(' ').toLowerCase().indexOf(f) >= 0; });
     // Embarqué d'abord, puis new business ; dans chaque groupe, par marge décroissante.
     aff.sort(function (a, b) { return (a.cat === 'nb') - (b.cat === 'nb') || (!a.signee) - (!b.signee) || b.s.marge - a.s.marge || (a.ref < b.ref ? -1 : 1); });
-    // New business : regroupé par client (clients par marge décroissante, puis affaires par marge).
+    // New business : regroupé par commercial (commerciaux par marge décroissante, puis affaires par marge).
     if (nbSeul) {
-      var mc = {}; aff.forEach(function (a) { mc[a.client] = (mc[a.client] || 0) + a.s.marge; });
-      aff.sort(function (a, b) { return a.client === b.client ? b.s.marge - a.s.marge : mc[b.client] - mc[a.client] || (a.client < b.client ? -1 : 1); });
+      var mc = {}; aff.forEach(function (a) { mc[a.commercial] = (mc[a.commercial] || 0) + a.s.marge; });
+      aff.sort(function (a, b) { return a.commercial === b.commercial ? b.s.marge - a.s.marge : mc[b.commercial] - mc[a.commercial] || (a.commercial < b.commercial ? -1 : 1); });
     }
     var ro = etat.peutEcrire ? '' : ' disabled', precedent = null;
     var corps = aff.map(function (a) {
       var ouvert = !!etat.ouvertes[a.ref] || !!f || a.cat === 'nb', s = a.s, entete = '';
-      if (nbSeul && a.client !== precedent) {
-        precedent = a.client;
-        var gc = aff.filter(function (x) { return x.client === a.client; }), sc = somme([].concat.apply([], gc.map(function (x) { return x.lignes; })));
-        entete = '<tr class="groupe"><td>' + esc(a.client || 'Sans client') + ' <span class="muted small">' + n0(gc.length) + ' affaire' + (gc.length > 1 ? 's' : '') + '</span></td><td></td><td></td><td></td><td>' + n0(sc.jours) + '</td><td>' + eur(sc.ca) + '</td><td>' + eur(sc.marge) + '</td><td>' + tx(sc.marge, sc.ca) + '</td><td></td></tr>';
+      if (nbSeul && a.commercial !== precedent) {
+        precedent = a.commercial;
+        var gc = aff.filter(function (x) { return x.commercial === a.commercial; }), sc = somme([].concat.apply([], gc.map(function (x) { return x.lignes; })));
+        entete = '<tr class="groupe"><td>' + esc(a.commercial || 'Sans commercial') + ' <span class="muted small">' + n0(gc.length) + ' affaire' + (gc.length > 1 ? 's' : '') + '</span></td><td></td><td></td><td></td><td>' + n0(sc.jours) + '</td><td>' + eur(sc.ca) + '</td><td>' + eur(sc.marge) + '</td><td>' + tx(sc.marge, sc.ca) + '</td><td></td></tr>';
       }
       if (a.cat !== precedent && !nbSeul) {
         precedent = a.cat;
@@ -332,8 +332,8 @@
         // New business à un seul consultant : l'affaire et le consultant tiennent sur une seule ligne.
         if (!a.signee && a.lignes.length === 1) {
           var l1 = a.lignes[0], k1 = esc(cleLigne(l1));
-          return entete + '<tr class="affaire collab"><td><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
-            ' <label class="small cloture">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + ' aria-label="Mois de démarrage de ' + esc(a.objet || a.ref) + '">' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m.slice(0, 4) + (m.length > 4 ? '.' : '') + '</option>'; }).join('') + '</select></label></td>' +
+          return entete + '<tr class="affaire collab"><td><div class="nb-ligne"><span><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="small">' + esc(a.client || '') + '</span></span>' +
+            '<label class="small cloture">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + ' aria-label="Mois de démarrage de ' + esc(a.objet || a.ref) + '">' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m.slice(0, 4) + (m.length > 4 ? '.' : '') + '</option>'; }).join('') + '</select></label></div></td>' +
             '<td><input type="number" class="jours" min="0" step="10" value="' + Math.round(l1.pv) + '" data-pv="' + k1 + '" aria-label="PV par jour de ' + esc(a.objet || '') + '"' + ro + '></td>' +
             '<td><input type="number" class="jours" min="0" step="10" value="' + Math.round(l1.cj) + '" data-cj="' + k1 + '" aria-label="Coût par jour de ' + esc(a.objet || '') + '"' + ro + '></td><td>' + eur(l1.pv - l1.cj) + '</td>' +
             '<td><input type="number" class="jours" min="0" max="366" step="0.5" value="' + (Number(l1.jours) || 0) + '" data-jours="' + k1 + '" aria-label="Jours prévus de ' + esc(a.objet || '') + '"' + ro + '></td>' +
@@ -345,7 +345,7 @@
           (a.lignes.some(function (l) { return !l.pv; }) ? ' · <span class="etiquette alerte">PV et coût à saisir</span>' : '') +
           (etat.peutEcrire ? ' · <button type="button" class="lien" data-plus="' + ka + '">+ consultant</button>' : '') + '</span></td>' +
           '<td colspan="3" class="col-cloture">' + champCloture(a) + '</td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>' :
-          '<tr class="affaire"><td><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
+          '<tr class="affaire"><td><span class="etiquette nb">NB</span> <strong>' + esc(a.objet || 'New business') + '</strong> <span class="small">' + esc(a.client || '') + '</span>' +
           '</td><td colspan="3" class="col-cloture"><label class="small cloture">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + ' aria-label="Mois de démarrage de ' + esc(a.objet || a.ref) + '">' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label></td>' +
 
           '<td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td>' +
