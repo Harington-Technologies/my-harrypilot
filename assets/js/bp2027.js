@@ -90,6 +90,11 @@
         if (s.nouvelle || base[k].signee) { base[k].pv = Number(s.pv_j) || 0; base[k].cj = Number(s.cout_j) || 0; }
       });
 
+      // Affaire signée dont les consultants du contrat VSA sont déjà enregistrés : pas de ligne « À staffer » vide en plus.
+      Object.keys(etat.signees).forEach(function (code) {
+        var k = code + '|À staffer 1';
+        if (base[k] && !parCle[k] && saisies.some(function (x) { return x.affaire === code; })) delete base[k];
+      });
       etat.lignes = Object.keys(base).map(function (k) {
         var l = base[k];
         if (l.jSrc) { l.pv = l.caSrc / l.jSrc; l.cj = l.coutSrc / l.jSrc; }
@@ -342,7 +347,7 @@
         }
         var trn = entete + (a.signee ? '<tr class="affaire"><td><span class="etiquette">signée · sans production</span> <strong>' + esc(a.ref) + '</strong> <span class="small">' + esc(a.client || '') + '</span> <span class="muted small">' + esc(a.commercial || '') + '</span>' +
           '<span class="small" style="display: block; margin-top: 4px">' + esc(a.objet || '') + ' · du ' + dateFr(sg.dd) + ' au ' + dateFr(sg.df) +
-          (a.lignes.some(function (l) { return !l.pv; }) ? ' · <span class="etiquette alerte">PV et coût à saisir</span>' : '') +
+          (a.lignes.some(function (l) { return l.inclus && (!l.pv || !l.cj); }) ? ' · <span class="etiquette alerte">' + (a.lignes.some(function (l) { return l.inclus && !l.pv; }) ? 'PV et coût à saisir' : 'coût à saisir') + '</span>' : '') +
           (etat.peutEcrire ? ' · <button type="button" class="lien" data-plus="' + ka + '">+ consultant</button>' : '') + '</span></td>' +
           '<td colspan="3" class="col-cloture">' + champCloture(a) + '</td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>' :
           '<tr class="affaire"><td>' + esc(a.client || 'Sans client') + ' <span class="muted">· ' + esc(a.objet || 'New business') + '</span>' +
