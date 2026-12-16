@@ -270,6 +270,17 @@
         var rfa = somme(a.lignes.filter(function (y) { return y.nature_ligne === 'rfa'; }));
         var lib = (a.lignes.find(function (y) { return y.nature_ligne === 'rfa'; }) || {}).libelle;
         if (rfa.rfa) tr += '<tr class="detail achat"><td>Remise de fin d\'année : ' + esc(lib || 'RFA') + ' du CA</td><td></td><td></td><td></td><td></td><td></td><td>' + eur(rfa.rfa) + '</td><td class="alerte">' + eur(-rfa.rfa) + '</td><td></td></tr>';
+        // Forfait validé : CA des échéances de facturation, coût des échéances d'achat (regroupés par fournisseur).
+        var ech = a.lignes.filter(function (y) { return y.nature_ligne === 'forfait'; });
+        if (ech.length) { var ce = somme(ech); tr += '<tr class="detail"><td>Échéances de facturation <span class="muted small">(' + ech.length + ')</span></td><td></td><td></td><td></td><td></td><td>' + eur(ce.ca) + '</td><td></td><td>' + eur(ce.marge) + '</td><td></td></tr>'; }
+        var echa = a.lignes.filter(function (y) { return y.nature_ligne === 'forfait_achat'; });
+        if (echa.length) {
+          var gf = grouper(echa, function (y) { return String(y.libelle || '').split(' — ')[0]; });
+          tr += Object.keys(gf).map(function (n) {
+            var c = somme(gf[n]), prev = gf[n].some(function (y) { return /pr[ée]visionnel/i.test(y.libelle || ''); });
+            return '<tr class="detail achat"><td>Échéances d\'achat : ' + esc(n) + (prev ? ' <span class="etiquette">dont prévisionnel</span>' : '') + ' <span class="muted small">(' + gf[n].length + ')</span></td><td></td><td></td><td></td><td></td><td></td><td>' + eur(c.cout) + '</td><td' + classeMarge(c.marge) + '>' + eur(c.marge) + '</td><td></td></tr>';
+          }).join('');
+        }
         var ach = a.lignes.filter(function (y) { return y.nature_ligne === 'achat'; });
         if (ach.length) {
           var ga = grouper(ach, function (y) { return y.libelle; });
