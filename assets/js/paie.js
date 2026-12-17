@@ -78,7 +78,7 @@
     });
     var sal = Object.keys(parMat).map(function (k) { var s = parMat[k]; s.j = jetons(s.nom + ' ' + (s.prenom || '')); s.jours = 0; s.coutVsa = 0; s.ca = 0; s.vsaMois = {}; s.noms = []; return s; });
     // Rapprochement avec VSA : tous les mots du nom VSA se retrouvent dans le nom de paie.
-    etat.nonRapproches = [];
+    etat.nonRapproches = []; etat.autres = {};
     var cache = {};
     etat.vsa.forEach(function (v) {
       var k = v.collaborateur;
@@ -88,9 +88,15 @@
         var forcee = etat.corr && etat.corr[k] ? sal.filter(function (s) { return s.matricule === etat.corr[k]; }) : null;
         var cands = forcee && forcee.length ? forcee : jv.length ? sal.filter(function (s) { return memePersonne(jv, s, k); }) : [];
         cache[k] = cands.length === 1 ? cands[0] : null;
-        if (!cache[k] && etat.nonRapproches.indexOf(k) < 0) etat.nonRapproches.push(k);
+        if (!cache[k] && etat.nonRapproches.indexOf(k) < 0 && francaise(v.entite)) etat.nonRapproches.push(k);
       }
-      var s = cache[k]; if (!s) return;
+      var s = cache[k];
+      if (!s) {
+        // Pas de bulletin France : consultant d'une autre entité du groupe (ou nom à rapprocher).
+        var o = etat.autres[k] = etat.autres[k] || { nom: k, entite: v.entite || '', jours: 0, ca: 0, cout: 0 };
+        o.jours += Number(v.jours) || 0; o.ca += Number(v.ca) || 0; o.cout += Number(v.cout_vsa) || 0;
+        return;
+      }
       if (s.noms.indexOf(k) < 0) s.noms.push(k);
       s.jours += Number(v.jours) || 0; s.coutVsa += Number(v.cout_vsa) || 0; s.ca += Number(v.ca) || 0;
       var m = s.vsaMois[v.mois] = s.vsaMois[v.mois] || { jours: 0, ca: 0 }; m.jours += Number(v.jours) || 0; m.ca += Number(v.ca) || 0;
@@ -109,10 +115,35 @@
       CATS.map(function (c) { return '<option' + (s.force && c === s.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
   }
 
+  function francaise(e) { return !e || /harington technologies/i.test(e); }
+
+  // Consultants salariés d'une autre entité du groupe (Tunisie, Maroc…) : pas de bulletin France, coût VSA intragroupe.
+  function blocGroupe() {
+    var liste = Object.keys(etat.autres).map(function (k) { return etat.autres[k]; }).filter(function (o) { return !francaise(o.entite); });
+    if (!liste.length) return '';
+    var ent = {};
+    liste.forEach(function (o) { var e = ent[o.entite] = ent[o.entite] || { nom: o.entite, l: [], jours: 0, ca: 0, cout: 0 }; e.l.push(o); e.jours += o.jours; e.ca += o.ca; e.cout += o.cout; });
+    var es = Object.keys(ent).map(function (k) { return ent[k]; }).sort(function (a, b) { return b.ca - a.ca; });
+    var t = { n: 0, jours: 0, ca: 0, cout: 0 }; es.forEach(function (e) { t.n += e.l.length; t.jours += e.jours; t.ca += e.ca; t.cout += e.cout; });
+    var ligne = function (nom, n, j, ca, co, attr) {
+      return '<tr' + (attr || '') + '><td>' + nom + '</td><td>' + n + '</td><td>' + n0(j) + '</td><td>' + eur(ca) + '</td><td>' + eur(co) + '</td><td><span class="' + (ca - co < 0 ? 'neg' : '') + '">' + eur(ca - co) + '</span></td><td>' + (ca ? P.pct(ca - co, ca) + ' %' : '') + '</td><td>' + (j ? eur(ca / j) : '') + '</td><td>' + (j ? eur(co / j) : '') + '</td></tr>';
+    };
+    var html = '<div class="carte"><h2>Consultants des autres entités du groupe</h2>' +
+      '<p class="small muted" style="margin: 4px 0 0">Salariés de MOVE OS, MOVE IT, Harington Maroc… qui produisent sur des affaires Harington. Ils n\'ont pas de bulletin dans la paie France : leur coût est celui retenu dans VSA (refacturation intragroupe). Cliquez sur une entité pour voir le détail.</p>' +
+      '<div class="tableau"><table class="chiffres"><thead><tr><th>Entité</th><th>Consultants</th><th>Jours produits</th><th>CA produit</th><th>Coût VSA</th><th>Marge</th><th>Taux</th><th>PV moyen / j</th><th>Coût moyen / j</th></tr></thead><tbody>';
+    es.forEach(function (e) {
+      var ouvert = etat.entiteOuverte === e.nom;
+      html += ligne('<button type="button" class="lien" data-entite="' + esc(e.nom) + '" aria-expanded="' + ouvert + '">' + (ouvert ? '▾ ' : '▸ ') + esc(e.nom) + '</button>', e.l.length, e.jours, e.ca, e.cout, ' class="ligne-entite"');
+      if (ouvert) e.l.sort(function (a, b) { return b.ca - a.ca; }).forEach(function (o) { html += ligne('<span class="retrait">' + esc(o.nom) + '</span>', '', o.jours, o.ca, o.cout, ' class="detail"'); });
+    });
+    html += '<tr class="total"><td>Total</td><td>' + t.n + '</td><td>' + n0(t.jours) + '</td><td>' + eur(t.ca) + '</td><td>' + eur(t.cout) + '</td><td>' + eur(t.ca - t.cout) + '</td><td>' + (t.ca ? P.pct(t.ca - t.cout, t.ca) + ' %' : '') + '</td><td>' + (t.jours ? eur(t.ca / t.jours) : '') + '</td><td>' + (t.jours ? eur(t.cout / t.jours) : '') + '</td></tr></tbody></table></div></div>';
+    return html;
+  }
+
   // Internes VSA sans bulletin : la direction peut les relier à un salarié (nom différent dans VSA et dans la paie).
   function blocNonRapproches() {
     var nr = etat.nonRapproches; if (!nr.length) return '';
-    var html = '<details class="small" style="margin-top: 10px"' + (etat.ouvert ? ' open' : '') + ' id="non-rapproches"><summary>' + nr.length + ' internes VSA sans bulletin correspondant (autre société du groupe, nom différent…)</summary>';
+    var html = '<details class="small" style="margin-top: 10px"' + (etat.ouvert ? ' open' : '') + ' id="non-rapproches"><summary>' + nr.length + ' internes VSA d\'une entité française sans bulletin correspondant (nom différent ?)</summary>';
     if (!etat.admin) return html + '<p>' + nr.map(esc).join(', ') + '</p></details>';
     var opts = etat.salaries.slice().sort(function (a, b) { return (a.nom + a.prenom).localeCompare(b.nom + b.prenom); })
       .map(function (s) { return '<option value="' + esc(s.matricule) + '">' + esc(s.nom + ' ' + (s.prenom || '')) + '</option>'; }).join('');
@@ -161,6 +192,8 @@
         var co = l.reduce(function (a, s) { return a + s.cout; }, 0), ca = l.reduce(function (a, s) { return a + s.ca; }, 0), j = l.reduce(function (a, s) { return a + s.jours; }, 0);
         return '<tr><td><button type="button" class="lien" data-cat="' + esc(c) + '">' + esc(c) + '</button></td><td>' + l.length + '</td><td>' + eur(co) + '</td><td>' + P.pct(co, tot.cout) + ' %</td><td>' + (j ? n0(j) : '') + '</td><td>' + (ca ? eur(ca) : '') + '</td><td>' + (ca ? '<span class="' + (ca - co < 0 ? 'neg' : '') + '">' + eur(ca - co) + '</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
+
+    html += blocGroupe();
 
     // Par salarié
     var f = etat.filtre.toLowerCase();
@@ -240,6 +273,8 @@
       });
       return;
     }
+    var en = e.target.closest('[data-entite]');
+    if (en) { etat.entiteOuverte = etat.entiteOuverte === en.dataset.entite ? null : en.dataset.entite; var y0 = window.scrollY; afficher(); window.scrollTo(0, y0); return; }
     var t = e.target.closest('[data-tri],[data-cat]'); if (!t) return;
     if (t.dataset.tri) { if (etat.tri === t.dataset.tri) etat.sens = -etat.sens; else { etat.tri = t.dataset.tri; etat.sens = t.dataset.tri === 'nom' ? 1 : -1; } }
     else { etat.cat = t.dataset.cat; }

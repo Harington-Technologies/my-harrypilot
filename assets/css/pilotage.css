@@ -148,3 +148,6 @@ button.lien.tri { text-decoration: none; color: inherit; font-weight: 600; }
 ul.correspondances { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 6px 16px; }
 ul.correspondances li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 ul.correspondances select { max-width: 200px; }
+
+table.chiffres tr.detail td { font-size: 13px; color: var(--texte-2); background: var(--fond); }
+table.chiffres .retrait { padding-left: 18px; }
