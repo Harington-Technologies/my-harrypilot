@@ -147,13 +147,23 @@
   function blocPresta() {
     var l = prestataires(); if (!l.length) return '';
     var aClasser = l.filter(function (x) { return Math.abs(x.aClasser) >= 1; });
-    var vue = (etat.prestaTous ? l : aClasser).slice().sort(function (a, b) { return b.ht - a.ht; });
+    // Vue : « à classer » par défaut tant qu'il en reste, sinon tout ; ou une catégorie précise.
+    var filtre = etat.prestaVue != null ? etat.prestaVue : (aClasser.length ? '__a_classer' : '');
+    var vue = (filtre === '__a_classer' ? aClasser : filtre ? l.filter(function (x) { return (x.parCat[filtre] || 0) !== 0; }) : l).slice().sort(function (a, b) { return b.ht - a.ht; });
+    // Répartition par catégorie (factures classées une à une comprises).
+    var rep = {}; l.forEach(function (x) { Object.keys(x.parCat).forEach(function (c) { var r = rep[c] = rep[c] || { ht: 0, f: {} }; r.ht += x.parCat[c]; r.f[x.nom] = 1; }); });
+    var ordre = CATS.concat([PRODUCTIF, HORS, '']).filter(function (c) { return rep[c]; });
     var tot = l.reduce(function (a, x) { return a + x.ht; }, 0), totAC = aClasser.reduce(function (a, x) { return a + x.aClasser; }, 0);
     var html = '<div class="carte"><div class="ligne-titre"><h2>Prestataires et sous-traitants hors affaire</h2>' +
-      '<label class="en-ligne case"><input type="checkbox" id="presta-tous"' + (etat.prestaTous ? ' checked' : '') + '> Afficher aussi ceux déjà classés</label></div>' +
+      '<label class="en-ligne">Afficher<select id="presta-vue"><option value="__a_classer"' + (filtre === '__a_classer' ? ' selected' : '') + '>À classer (' + aClasser.length + ')</option><option value=""' + (filtre === '' ? ' selected' : '') + '>Tous les fournisseurs (' + l.length + ')</option>' +
+        ordre.filter(function (c) { return c; }).map(function (c) { return '<option' + (filtre === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
       '<p class="small muted" style="margin: 4px 0 8px">Factures d\'achat ' + etat.annee + ' rattachées à aucune affaire : ' + eur(tot) + ' chez ' + l.length + ' fournisseurs, dont ' + eur(totAC) + ' encore à classer (' + aClasser.length + ' fournisseurs). ' +
       'Classez chaque fournisseur, ou facture par facture avec « détail » quand il mélange plusieurs choses : une catégorie de la masse salariale (le coût s\'ajoute à la colonne « Prestataires »), « ' + esc(PRODUCTIF) + ' » s\'il produit sur des affaires (coût déjà dans VSA), ou « ' + esc(HORS) + ' ».</p>';
-    if (!vue.length) return html + '<p class="muted">Tous les fournisseurs sont classés.</p></div>';
+    html += '<div class="tableau"><table class="chiffres repartition"><thead><tr><th>Catégorie</th><th>Fournisseurs</th><th>Montant HT</th><th>Part</th></tr></thead><tbody>' +
+      ordre.map(function (c) { var r = rep[c]; return '<tr' + (filtre === (c || '__a_classer') ? ' class="actif"' : '') + '><td><button type="button" class="lien" data-presta-vue="' + esc(c || '__a_classer') + '">' + esc(c || 'À classer') + '</button></td><td>' + Object.keys(r.f).length + '</td><td>' + eur(r.ht) + '</td><td>' + P.pct(r.ht, tot) + ' %</td></tr>'; }).join('') +
+      '<tr class="total"><td>Total</td><td>' + l.length + '</td><td>' + eur(tot) + '</td><td>100 %</td></tr></tbody></table></div>';
+    if (!vue.length) return html + '<p class="muted">' + (filtre === '__a_classer' ? 'Tous les fournisseurs sont classés. Choisissez « Tous les fournisseurs » ou une catégorie pour les revoir.' : 'Aucun fournisseur dans cette catégorie.') + '</p></div>';
+    html += '<h3 style="margin-top: 16px">' + esc(filtre === '__a_classer' ? 'À classer' : filtre || 'Tous les fournisseurs') + '</h3>';
     html += '<div class="tableau"><table class="chiffres"><thead><tr><th>Fournisseur</th><th>Objet des factures</th><th>Factures</th><th>Montant HT</th><th>Catégorie</th></tr></thead><tbody>';
     vue.forEach(function (x) {
       var ouvert = etat.fournOuvert === x.nom;
@@ -329,6 +339,8 @@
       });
       return;
     }
+    var pv = e.target.closest('[data-presta-vue]');
+    if (pv) { etat.prestaVue = pv.dataset.prestaVue; var y2 = window.scrollY; afficher(); window.scrollTo(0, y2); return; }
     var fd = e.target.closest('[data-fourn-detail]');
     if (fd) { etat.fournOuvert = etat.fournOuvert === fd.dataset.fournDetail ? null : fd.dataset.fournDetail; var y1 = window.scrollY; afficher(); window.scrollTo(0, y1); return; }
     var en = e.target.closest('[data-entite]');
@@ -340,7 +352,7 @@
   });
   document.addEventListener('change', async function (e) {
     if (e.target.id === 'f-cat') { etat.cat = e.target.value; afficher(); return; }
-    if (e.target.id === 'presta-tous') { etat.prestaTous = e.target.checked; var yp = window.scrollY; afficher(); window.scrollTo(0, yp); return; }
+    if (e.target.id === 'presta-vue') { etat.prestaVue = e.target.value; var yp = window.scrollY; afficher(); window.scrollTo(0, yp); return; }
     if (e.target.classList.contains('facture-cat')) {
       var ff = e.target.dataset.fourn, nn = e.target.dataset.num, cf = e.target.value; e.target.disabled = true;
       var rf = cf ? await db.from('achats_classement_factures').upsert({ fournisseur: ff, numero: nn, categorie: cf, maj_le: new Date().toISOString() }) : await db.from('achats_classement_factures').delete().eq('fournisseur', ff).eq('numero', nn);
