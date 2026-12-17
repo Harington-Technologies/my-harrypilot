@@ -164,12 +164,12 @@
       '<tr class="total"><td>Total</td><td>' + l.length + '</td><td>' + eur(tot) + '</td><td>100 %</td></tr></tbody></table></div>';
     if (!vue.length) return html + '<p class="muted">' + (filtre === '__a_classer' ? 'Tous les fournisseurs sont classés. Choisissez « Tous les fournisseurs » ou une catégorie pour les revoir.' : 'Aucun fournisseur dans cette catégorie.') + '</p></div>';
     html += '<h3 style="margin-top: 16px">' + esc(filtre === '__a_classer' ? 'À classer' : filtre || 'Tous les fournisseurs') + '</h3>';
-    html += '<div class="tableau"><table class="chiffres"><thead><tr><th>Fournisseur</th><th>Objet des factures</th><th>Factures</th><th>Montant HT</th><th>Catégorie</th></tr></thead><tbody>';
+    html += '<div class="tableau"><table class="chiffres"><thead><tr><th>Fournisseur</th><th>Objet des factures</th><th>N° de factures</th><th>Montant HT</th><th>Catégorie</th></tr></thead><tbody>';
     vue.forEach(function (x) {
       var ouvert = etat.fournOuvert === x.nom;
       var repartition = Object.keys(x.parCat).filter(function (c) { return c !== x.cat; }).map(function (c) { return (c || 'à classer') + ' ' + eur(x.parCat[c]); });
       var sel = etat.admin ? '<select class="mini presta-cat" data-fourn="' + esc(x.nom) + '" aria-label="Catégorie de ' + esc(x.nom) + '">' + optionsPresta(x.cat, 'À classer') + '</select>' : esc(x.cat || 'À classer');
-      html += '<tr><td><strong>' + esc(x.nom) + '</strong>' + (x.affect.length ? '<br><span class="muted small">' + esc(x.affect.join(', ')) + '</span>' : '') + '</td><td class="small">' + esc(x.objets.slice(0, 3).join(' · ')) + (x.objets.length > 3 ? '…' : '') + '</td><td>' + x.n + '</td><td>' + eur(x.ht) + '</td><td class="small">' + sel +
+      html += '<tr><td><strong>' + esc(x.nom) + '</strong>' + (x.affect.length ? '<br><span class="muted small">' + esc(x.affect.join(', ')) + '</span>' : '') + '</td><td class="small">' + esc(x.objets.slice(0, 3).join(' · ')) + (x.objets.length > 3 ? '…' : '') + '</td><td class="small num-factures">' + x.n + ' facture' + (x.n > 1 ? 's' : '') + '<br><span class="muted">' + esc(x.factures.map(function (f) { return f.numero; }).filter(Boolean).join(', ')) + '</span></td><td>' + eur(x.ht) + '</td><td class="small">' + sel +
         (repartition.length ? '<br><span class="muted">dont ' + esc(repartition.join(' · ')) + '</span>' : '') +
         '<br><button type="button" class="lien" data-fourn-detail="' + esc(x.nom) + '" aria-expanded="' + ouvert + '">' + (ouvert ? 'masquer le détail' : 'détail des factures') + '</button></td></tr>';
       if (ouvert) x.factures.slice().sort(function (a, b) { return (a.date_facture || '') < (b.date_facture || '') ? -1 : 1; }).forEach(function (a) {

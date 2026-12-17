@@ -154,3 +154,5 @@ table.chiffres .retrait { padding-left: 18px; }
 
 table.repartition { max-width: 720px; }
 table.repartition tr.actif td { background: var(--rose-clair); }
+
+table.chiffres td.num-factures { max-width: 240px; text-align: left; }
