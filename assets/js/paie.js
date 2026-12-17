@@ -20,7 +20,28 @@
       de += 1000;
     }
   }
-  function jetons(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter(function (t) { return t.length >= 3 && t !== 'NEE' && t !== 'EPOUX'; }); }
+  // Même personne : un nom contient l'autre (prénom composé, 2e prénom), noms collés (AIT EL BAZ / AIT ELBAZ)
+  // ou même nom avec un prénom à une lettre près (Mejdi / Majdi).
+  function dist1(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0, j = 0, e = 0;
+    while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++e > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+    return e + (a.length - i) + (b.length - j) <= 1;
+  }
+  function brut(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z]/g, ''); }
+  function memePersonne(jv, s, vsa) {
+    var jp = s.j;
+    if (jv.every(function (t) { return jp.indexOf(t) >= 0; }) || jp.every(function (t) { return jv.indexOf(t) >= 0; })) return true;
+    if (jv.join('') === jp.join('') || jv.slice().sort().join('') === jp.slice().sort().join('')) return true;
+    var nom = brut(s.nom), prenoms = jetons(s.prenom);
+    var colle = brut(vsa);
+    if (nom.length >= 4 && colle.indexOf(nom) === 0) {
+      var reste = jv.filter(function (t) { return nom.indexOf(t) < 0; });
+      return reste.length > 0 && reste.every(function (t) { return prenoms.some(function (p) { return dist1(p, t); }); });
+    }
+    return false;
+  }
+  function jetons(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter(function (t) { return t.length >= 3 && t !== 'NEE' && t !== 'EPOUX' && t !== 'XXX'; }); }
 
   async function charger() {
     $('contenu').innerHTML = '<p class="muted">Chargement…</p>';
@@ -61,7 +82,7 @@
       var k = v.collaborateur;
       if (!(k in cache)) {
         var jv = jetons(k);
-        var cands = jv.length ? sal.filter(function (s) { return jv.every(function (t) { return s.j.indexOf(t) >= 0; }); }) : [];
+        var cands = jv.length ? sal.filter(function (s) { return memePersonne(jv, s, k); }) : [];
         cache[k] = cands.length === 1 ? cands[0] : null;
         if (!cache[k] && etat.nonRapproches.indexOf(k) < 0) etat.nonRapproches.push(k);
       }
