@@ -8,7 +8,7 @@
   var moisNom = function (m) { return NOMS_MOIS[m - 1]; };
   var date = function (d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; };
   var PRODUCTIF = 'Productif (déjà dans la production)', HORS = 'Hors masse salariale (loyer, frais…)';
-  var CATS = ['Consultants en mission', 'Intercontrat', 'Consultants sans production', 'Commerce', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants', 'Licenciement', 'Absences longues', 'Maternité / paternité'];
+  var CATS = ['Consultants en mission', 'Intercontrat', 'Consultants sans production', 'Commerce', 'ADV', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants', 'Licenciement', 'Absences longues', 'Maternité / paternité'];
   var etat = { annee: new Date().getFullYear(), bulletins: [], vsa: [], forcees: {}, cat: '', filtre: '', tri: 'cout', sens: -1, lu: null, admin: false };
 
   async function tout(table, f) {
@@ -54,6 +54,8 @@
       etat.achats = await tout('achats_hors_affaire', function (q) { return q.eq('annee', etat.annee); });
       etat.classes = {};
       (await tout('achats_classement', function (q) { return q; })).forEach(function (c) { etat.classes[c.fournisseur] = c.categorie; });
+      etat.classesF = {};
+      (await tout('achats_classement_factures', function (q) { return q; })).forEach(function (c) { etat.classesF[c.fournisseur + '|' + c.numero] = c.categorie; });
       etat.forcees = {};
       (await tout('paie_categories', function (q) { return q; })).forEach(function (c) { etat.forcees[c.matricule] = c.categorie; });
     } catch (e) { $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(e)) + '</div>'; return; }
@@ -123,30 +125,49 @@
   function prestataires() {
     var f = {};
     (etat.achats || []).forEach(function (a) {
-      var x = f[a.fournisseur] = f[a.fournisseur] || { nom: a.fournisseur, n: 0, ht: 0, objets: [], affect: [] };
+      var x = f[a.fournisseur] = f[a.fournisseur] || { nom: a.fournisseur, n: 0, ht: 0, objets: [], affect: [], factures: [] };
       x.n++; x.ht += Number(a.montant_ht) || 0;
       var o = (a.objet || '').trim(); if (o && x.objets.indexOf(o) < 0) x.objets.push(o);
       if (a.affectation && x.affect.indexOf(a.affectation) < 0) x.affect.push(a.affectation);
+      x.factures.push(a);
     });
-    return Object.keys(f).map(function (k) { var x = f[k]; x.cat = etat.classes[k] || ''; return x; }).filter(function (x) { return Math.abs(x.ht) >= 1; });
+    return Object.keys(f).map(function (k) {
+      var x = f[k]; x.cat = etat.classes[k] || ''; x.parCat = {}; x.specifiques = 0;
+      x.factures.forEach(function (a) {
+        var cf = a.numero ? etat.classesF[k + '|' + a.numero] : null; if (cf) x.specifiques++;
+        a.cat = cf || x.cat; a.specifique = !!cf;
+        x.parCat[a.cat] = (x.parCat[a.cat] || 0) + (Number(a.montant_ht) || 0);
+      });
+      x.aClasser = x.parCat[''] || 0;
+      return x;
+    }).filter(function (x) { return Math.abs(x.ht) >= 1; });
   }
-  function prestaCat(c) { return prestataires().filter(function (x) { return x.cat === c; }).reduce(function (a, x) { return a + x.ht; }, 0); }
+  function prestaCat(c) { return prestataires().reduce(function (a, x) { return a + (x.parCat[c] || 0); }, 0); }
+  function optionsPresta(val, vide) { return '<option value="">' + vide + '</option>' + CATS.concat([PRODUCTIF, HORS]).map(function (c) { return '<option' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join(''); }
   function blocPresta() {
     var l = prestataires(); if (!l.length) return '';
-    var aClasser = l.filter(function (x) { return !x.cat; });
+    var aClasser = l.filter(function (x) { return Math.abs(x.aClasser) >= 1; });
     var vue = (etat.prestaTous ? l : aClasser).slice().sort(function (a, b) { return b.ht - a.ht; });
-    var tot = l.reduce(function (a, x) { return a + x.ht; }, 0), totAC = aClasser.reduce(function (a, x) { return a + x.ht; }, 0);
+    var tot = l.reduce(function (a, x) { return a + x.ht; }, 0), totAC = aClasser.reduce(function (a, x) { return a + x.aClasser; }, 0);
     var html = '<div class="carte"><div class="ligne-titre"><h2>Prestataires et sous-traitants hors affaire</h2>' +
       '<label class="en-ligne case"><input type="checkbox" id="presta-tous"' + (etat.prestaTous ? ' checked' : '') + '> Afficher aussi ceux déjà classés</label></div>' +
-      '<p class="small muted" style="margin: 4px 0 8px">Factures d\'achat ' + etat.annee + ' rattachées à aucune affaire : ' + eur(tot) + ' chez ' + l.length + ' fournisseurs, dont ' + eur(totAC) + ' encore à classer (' + aClasser.length + '). ' +
-      'Classez chacun dans une catégorie de la masse salariale (son coût s\'ajoute à la colonne « Prestataires »), en « ' + esc(PRODUCTIF) + ' » s\'il produit sur des affaires (son coût est déjà dans VSA), ou en « ' + esc(HORS) + ' ».</p>';
+      '<p class="small muted" style="margin: 4px 0 8px">Factures d\'achat ' + etat.annee + ' rattachées à aucune affaire : ' + eur(tot) + ' chez ' + l.length + ' fournisseurs, dont ' + eur(totAC) + ' encore à classer (' + aClasser.length + ' fournisseurs). ' +
+      'Classez chaque fournisseur, ou facture par facture avec « détail » quand il mélange plusieurs choses : une catégorie de la masse salariale (le coût s\'ajoute à la colonne « Prestataires »), « ' + esc(PRODUCTIF) + ' » s\'il produit sur des affaires (coût déjà dans VSA), ou « ' + esc(HORS) + ' ».</p>';
     if (!vue.length) return html + '<p class="muted">Tous les fournisseurs sont classés.</p></div>';
-    return html + '<div class="tableau"><table class="chiffres"><thead><tr><th>Fournisseur</th><th>Objet des factures</th><th>Factures</th><th>Montant HT</th><th>Catégorie</th></tr></thead><tbody>' +
-      vue.map(function (x) {
-        var sel = etat.admin ? '<select class="mini presta-cat" data-fourn="' + esc(x.nom) + '" aria-label="Catégorie de ' + esc(x.nom) + '"><option value="">À classer</option>' +
-          CATS.concat([PRODUCTIF, HORS]).map(function (c) { return '<option' + (c === x.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : esc(x.cat || 'À classer');
-        return '<tr><td><strong>' + esc(x.nom) + '</strong>' + (x.affect.length ? '<br><span class="muted small">' + esc(x.affect.join(', ')) + '</span>' : '') + '</td><td class="small">' + esc(x.objets.slice(0, 3).join(' · ')) + (x.objets.length > 3 ? '…' : '') + '</td><td>' + x.n + '</td><td>' + eur(x.ht) + '</td><td class="small">' + sel + '</td></tr>';
-      }).join('') + '</tbody></table></div></div>';
+    html += '<div class="tableau"><table class="chiffres"><thead><tr><th>Fournisseur</th><th>Objet des factures</th><th>Factures</th><th>Montant HT</th><th>Catégorie</th></tr></thead><tbody>';
+    vue.forEach(function (x) {
+      var ouvert = etat.fournOuvert === x.nom;
+      var repartition = Object.keys(x.parCat).filter(function (c) { return c !== x.cat; }).map(function (c) { return (c || 'à classer') + ' ' + eur(x.parCat[c]); });
+      var sel = etat.admin ? '<select class="mini presta-cat" data-fourn="' + esc(x.nom) + '" aria-label="Catégorie de ' + esc(x.nom) + '">' + optionsPresta(x.cat, 'À classer') + '</select>' : esc(x.cat || 'À classer');
+      html += '<tr><td><strong>' + esc(x.nom) + '</strong>' + (x.affect.length ? '<br><span class="muted small">' + esc(x.affect.join(', ')) + '</span>' : '') + '</td><td class="small">' + esc(x.objets.slice(0, 3).join(' · ')) + (x.objets.length > 3 ? '…' : '') + '</td><td>' + x.n + '</td><td>' + eur(x.ht) + '</td><td class="small">' + sel +
+        (repartition.length ? '<br><span class="muted">dont ' + esc(repartition.join(' · ')) + '</span>' : '') +
+        '<br><button type="button" class="lien" data-fourn-detail="' + esc(x.nom) + '" aria-expanded="' + ouvert + '">' + (ouvert ? 'masquer le détail' : 'détail des factures') + '</button></td></tr>';
+      if (ouvert) x.factures.slice().sort(function (a, b) { return (a.date_facture || '') < (b.date_facture || '') ? -1 : 1; }).forEach(function (a) {
+        var fs = etat.admin && a.numero ? '<select class="mini facture-cat" data-fourn="' + esc(x.nom) + '" data-num="' + esc(a.numero) + '" aria-label="Catégorie de la facture ' + esc(a.numero) + '">' + optionsPresta(a.specifique ? a.cat : '', 'Comme le fournisseur') + '</select>' : esc(a.cat || 'À classer');
+        html += '<tr class="detail"><td><span class="retrait">' + esc(date(a.date_facture)) + ' · ' + esc(a.numero || '') + '</span></td><td class="small">' + esc(a.objet || '') + '</td><td></td><td>' + eur(a.montant_ht) + '</td><td class="small">' + fs + '</td></tr>';
+      });
+    });
+    return html + '</tbody></table></div></div>';
   }
 
   function francaise(e) { return !e || /harington technologies/i.test(e); }
@@ -308,6 +329,8 @@
       });
       return;
     }
+    var fd = e.target.closest('[data-fourn-detail]');
+    if (fd) { etat.fournOuvert = etat.fournOuvert === fd.dataset.fournDetail ? null : fd.dataset.fournDetail; var y1 = window.scrollY; afficher(); window.scrollTo(0, y1); return; }
     var en = e.target.closest('[data-entite]');
     if (en) { etat.entiteOuverte = etat.entiteOuverte === en.dataset.entite ? null : en.dataset.entite; var y0 = window.scrollY; afficher(); window.scrollTo(0, y0); return; }
     var t = e.target.closest('[data-tri],[data-cat]'); if (!t) return;
@@ -318,6 +341,13 @@
   document.addEventListener('change', async function (e) {
     if (e.target.id === 'f-cat') { etat.cat = e.target.value; afficher(); return; }
     if (e.target.id === 'presta-tous') { etat.prestaTous = e.target.checked; var yp = window.scrollY; afficher(); window.scrollTo(0, yp); return; }
+    if (e.target.classList.contains('facture-cat')) {
+      var ff = e.target.dataset.fourn, nn = e.target.dataset.num, cf = e.target.value; e.target.disabled = true;
+      var rf = cf ? await db.from('achats_classement_factures').upsert({ fournisseur: ff, numero: nn, categorie: cf, maj_le: new Date().toISOString() }) : await db.from('achats_classement_factures').delete().eq('fournisseur', ff).eq('numero', nn);
+      if (rf.error) { e.target.disabled = false; window.alert('Enregistrement impossible : ' + P.errText(rf.error)); return; }
+      if (cf) etat.classesF[ff + '|' + nn] = cf; else delete etat.classesF[ff + '|' + nn];
+      var yf = window.scrollY; afficher(); window.scrollTo(0, yf); return;
+    }
     if (e.target.classList.contains('presta-cat')) {
       var fo = e.target.dataset.fourn, cv = e.target.value; e.target.disabled = true;
       var rp = cv ? await db.from('achats_classement').upsert({ fournisseur: fo, categorie: cv, maj_le: new Date().toISOString() }) : await db.from('achats_classement').delete().eq('fournisseur', fo);
