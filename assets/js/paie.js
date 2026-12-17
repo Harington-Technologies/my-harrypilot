@@ -48,6 +48,8 @@
     try {
       etat.bulletins = await tout('paie_bulletins', function (q) { return q.eq('annee', etat.annee); });
       etat.vsa = await tout('paie_production_vsa', function (q) { return q.eq('annee', etat.annee); });
+      etat.corr = {};
+      (await tout('paie_correspondances', function (q) { return q; })).forEach(function (c) { etat.corr[c.vsa_nom] = c.matricule; });
       etat.forcees = {};
       (await tout('paie_categories', function (q) { return q; })).forEach(function (c) { etat.forcees[c.matricule] = c.categorie; });
     } catch (e) { $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(e)) + '</div>'; return; }
@@ -82,7 +84,9 @@
       var k = v.collaborateur;
       if (!(k in cache)) {
         var jv = jetons(k);
-        var cands = jv.length ? sal.filter(function (s) { return memePersonne(jv, s, k); }) : [];
+        // Correspondance saisie par la direction (nom de jeune fille, nom d'usage…), sinon rapprochement automatique.
+        var forcee = etat.corr && etat.corr[k] ? sal.filter(function (s) { return s.matricule === etat.corr[k]; }) : null;
+        var cands = forcee && forcee.length ? forcee : jv.length ? sal.filter(function (s) { return memePersonne(jv, s, k); }) : [];
         cache[k] = cands.length === 1 ? cands[0] : null;
         if (!cache[k] && etat.nonRapproches.indexOf(k) < 0) etat.nonRapproches.push(k);
       }
@@ -103,6 +107,20 @@
     return '<br><select class="mini cat-sal" data-mat="' + esc(s.matricule) + '" aria-label="Catégorie de ' + esc(s.nom + ' ' + (s.prenom || '')) + '">' +
       '<option value="">Auto : ' + esc(s.catAuto) + '</option>' +
       CATS.map(function (c) { return '<option' + (s.force && c === s.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
+  }
+
+  // Internes VSA sans bulletin : la direction peut les relier à un salarié (nom différent dans VSA et dans la paie).
+  function blocNonRapproches() {
+    var nr = etat.nonRapproches; if (!nr.length) return '';
+    var html = '<details class="small" style="margin-top: 10px"' + (etat.ouvert ? ' open' : '') + ' id="non-rapproches"><summary>' + nr.length + ' internes VSA sans bulletin correspondant (autre société du groupe, nom différent…)</summary>';
+    if (!etat.admin) return html + '<p>' + nr.map(esc).join(', ') + '</p></details>';
+    var opts = etat.salaries.slice().sort(function (a, b) { return (a.nom + a.prenom).localeCompare(b.nom + b.prenom); })
+      .map(function (s) { return '<option value="' + esc(s.matricule) + '">' + esc(s.nom + ' ' + (s.prenom || '')) + '</option>'; }).join('');
+    html += '<p class="muted">Si l\'un d\'eux a un bulletin sous un autre nom, choisissez-le : ses jours et son CA VSA lui seront rattachés.</p><ul class="correspondances">' +
+      nr.map(function (n) { return '<li><span>' + esc(n) + '</span><select class="mini corr" data-vsa="' + esc(n) + '" aria-label="Bulletin de ' + esc(n) + '"><option value="">Aucun bulletin (autre société)</option>' + opts + '</select></li>'; }).join('') + '</ul>';
+    var liees = Object.keys(etat.corr || {});
+    if (liees.length) html += '<p>Correspondances enregistrées : ' + liees.map(function (k) { var s = etat.salaries.filter(function (x) { return x.matricule === etat.corr[k]; })[0]; return esc(k) + ' → ' + esc(s ? s.nom + ' ' + (s.prenom || '') : etat.corr[k]) + ' <button type="button" class="lien" data-retirer-corr="' + esc(k) + '">retirer</button>'; }).join(' · ') + '</p>';
+    return html + '</details>';
   }
 
   function tuile(nom, valeur, cible) { return '<div class="tuile"><span class="nom">' + nom + '</span><span class="valeur">' + valeur + '</span><span class="cible">' + cible + '</span></div>'; }
@@ -164,7 +182,7 @@
           '<td>' + (s.jours ? eur(s.coutVsa) : '') + '</td><td>' + (s.jours ? '<span class="' + (s.cout - s.coutVsa > 0 ? 'neg' : '') + '">' + eur(s.cout - s.coutVsa) + '</span>' : '') + '</td>' +
           '<td>' + (s.ca ? eur(s.ca) : '') + '</td><td>' + (s.jours ? '<span class="' + (s.marge < 0 ? 'neg' : '') + '">' + eur(s.marge) + '</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
-      (etat.nonRapproches.length ? '<details class="small" style="margin-top: 10px"><summary>' + etat.nonRapproches.length + ' internes VSA sans bulletin correspondant (autre société du groupe, nom différent…)</summary><p>' + etat.nonRapproches.map(esc).join(', ') + '</p></details>' : '') + '</div>';
+      blocNonRapproches() + '</div>';
     $('contenu').innerHTML = html;
     brancherImport();
   }
@@ -213,6 +231,15 @@
   }
 
   document.addEventListener('click', function (e) {
+    var rc = e.target.closest('[data-retirer-corr]');
+    if (rc) {
+      var k = rc.dataset.retirerCorr;
+      db.from('paie_correspondances').delete().eq('vsa_nom', k).then(function (r) {
+        if (r.error) { window.alert(P.errText(r.error)); return; }
+        delete etat.corr[k]; etat.ouvert = true; var y = window.scrollY; calculer(); afficher(); window.scrollTo(0, y);
+      });
+      return;
+    }
     var t = e.target.closest('[data-tri],[data-cat]'); if (!t) return;
     if (t.dataset.tri) { if (etat.tri === t.dataset.tri) etat.sens = -etat.sens; else { etat.tri = t.dataset.tri; etat.sens = t.dataset.tri === 'nom' ? 1 : -1; } }
     else { etat.cat = t.dataset.cat; }
@@ -220,6 +247,14 @@
   });
   document.addEventListener('change', async function (e) {
     if (e.target.id === 'f-cat') { etat.cat = e.target.value; afficher(); return; }
+    if (e.target.classList.contains('corr')) {
+      var vn = e.target.dataset.vsa, mt = e.target.value; if (!mt) return;
+      e.target.disabled = true;
+      var rc = await db.from('paie_correspondances').upsert({ vsa_nom: vn, matricule: mt, maj_le: new Date().toISOString() });
+      if (rc.error) { e.target.disabled = false; window.alert('Enregistrement impossible : ' + P.errText(rc.error)); return; }
+      etat.corr[vn] = mt; etat.ouvert = true;
+      var yy = window.scrollY; calculer(); afficher(); window.scrollTo(0, yy); return;
+    }
     if (!e.target.classList.contains('cat-sal')) return;
     var mat = e.target.dataset.mat, v = e.target.value, sel = e.target;
     sel.disabled = true;

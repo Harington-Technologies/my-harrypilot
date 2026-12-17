@@ -144,3 +144,7 @@ table.chiffres td.small { white-space: normal; min-width: 140px; text-align: lef
 button.lien.tri { text-decoration: none; color: inherit; font-weight: 600; }
 .apercu-import { margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--fond); }
 .apercu-import p { margin: 0 0 6px; }
+
+ul.correspondances { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 6px 16px; }
+ul.correspondances li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+ul.correspondances select { max-width: 200px; }
