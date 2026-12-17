@@ -91,6 +91,9 @@
       ] },
       { code: 'marketing', nom: 'Marketing', bientot: true }, { code: 'finance', nom: 'Finance', bientot: true }, { code: 'rh', nom: 'RH', bientot: true },
       { code: 'adv', nom: 'ADV', bientot: true }, { code: 'achats', nom: 'Achats', bientot: true }, { code: 'dt', nom: 'DT', bientot: true }
+    ] },
+    { section: 'Tous', groupes: [
+      { lien: true, nom: 'Boîte à idées', href: 'idees/index.html' }
     ] }
   ];
   var droits = { admin: false, codes: [] };
@@ -114,7 +117,9 @@
     MENU.forEach(function (sec) {
       var bloc = '';
       sec.groupes.forEach(function (g) {
-        if (g.sous) {
+        if (g.lien) {
+          bloc += '<li><a class="rubrique" href="' + racine + g.href + '"' + cur(g.href) + '>' + esc(g.nom) + '</a></li>';
+        } else if (g.sous) {
           var vis = g.sous.filter(function (x) { return x.adminSeul ? droits.admin : peutVoir(x.code); });
           if (vis.length) bloc += groupe(g.cle, g.nom, vis);
         } else if (peutVoir(g.code)) {
@@ -123,7 +128,6 @@
       });
       html += bloc;
     });
-    if (!droits.admin && !droits.codes.length) html += '<li><span class="inactif">Aucune rubrique ouverte pour votre rôle</span></li>';
     var nomAff = profil ? ([profil.prenom, profil.nom].filter(Boolean).join(' ') || profil.email) : '';
     var ini = profil ? (((profil.prenom || '').charAt(0) + (profil.nom || '').charAt(0)) || profil.email.charAt(0)).toUpperCase() : '';
 
