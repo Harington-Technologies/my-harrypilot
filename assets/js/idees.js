@@ -10,7 +10,7 @@
     { code: 'en_cours', nom: 'En cours' }, { code: 'livree', nom: 'Livrée' }, { code: 'ecartee', nom: 'Écartée' }
   ];
   var nomStatut = function (c) { var s = STATUTS.filter(function (x) { return x.code === c; })[0]; return s ? s.nom : c; };
-  var etat = { moi: null, admin: false, idees: [], votes: {}, mesVotes: {}, filtre: { statut: '', rubrique: '', mes: false }, tri: 'recentes', edition: null };
+  var etat = { moi: null, admin: false, lecture: false, idees: [], votes: {}, mesVotes: {}, filtre: { statut: '', rubrique: '', mes: false }, tri: 'recentes', edition: null };
 
   async function charger() {
     var r = await db.from('idees').select('*').order('cree_le', { ascending: false });
@@ -49,7 +49,7 @@
         '<div><button type="submit" class="bouton">Enregistrer</button> <button type="button" class="bouton secondaire" data-annuler>Annuler</button></div></form></li>';
     }
     var html = '<li class="idee">' +
-      '<button type="button" class="vote' + (vote ? ' actif' : '') + '" data-vote="' + i.id + '" aria-pressed="' + vote + '" aria-label="' + (vote ? 'Retirer mon vote' : 'Voter pour cette idée') + ' (' + nb + ' vote' + (nb > 1 ? 's' : '') + ')"' + (moiAuteur ? ' disabled title="Vous ne pouvez pas voter pour votre propre idée"' : '') + '>' +
+      '<button type="button" class="vote' + (vote ? ' actif' : '') + '" data-vote="' + i.id + '" aria-pressed="' + vote + '" aria-label="' + (vote ? 'Retirer mon vote' : 'Voter pour cette idée') + ' (' + nb + ' vote' + (nb > 1 ? 's' : '') + ')"' + (moiAuteur ? ' disabled title="Vous ne pouvez pas voter pour votre propre idée"' : etat.lecture ? ' disabled title="Lecture seule"' : '') + '>' +
       '<span aria-hidden="true">▲</span><strong>' + nb + '</strong></button>' +
       '<div class="corps"><div class="tete"><h3>' + esc(i.titre) + '</h3><span class="badge statut-' + i.statut + '">' + esc(nomStatut(i.statut)) + '</span></div>' +
       '<p class="muted small">' + esc(i.rubrique) + ' · ' + esc(i.auteur_nom || '') + ' · ' + date(i.cree_le) + '</p>' +
@@ -78,7 +78,7 @@
       '<div class="tuile"><span class="nom">Idées proposées</span><span class="valeur">' + etat.idees.length + '</span><span class="cible">dont ' + etat.idees.filter(function (i) { return i.auteur_id === etat.moi; }).length + ' de vous</span></div>' +
       '<div class="tuile"><span class="nom">À l\'étude ou retenues</span><span class="valeur">' + (compte('a_etudier') + compte('retenue') + compte('en_cours')) + '</span><span class="cible">dont ' + compte('en_cours') + ' en cours</span></div>' +
       '<div class="tuile"><span class="nom">Livrées</span><span class="valeur">' + compte('livree') + '</span><span class="cible">dans le portail</span></div></div>';
-    html += formulaire();
+    html += etat.lecture ? '<div class="bandeau">Accès en lecture seule : vous pouvez consulter les idées, sans en proposer ni voter.</div>' : formulaire();
     html += '<div class="carte"><div class="ligne-titre"><h2>Les idées</h2>' +
       '<label class="en-ligne">Statut<select id="f-statut">' + opts(STATUTS, f.statut, 'Tous') + '</select></label>' +
       '<label class="en-ligne">Rubrique<select id="f-rubrique">' + opts(RUBRIQUES, f.rubrique, 'Toutes') + '</select></label>' +
@@ -147,6 +147,7 @@
   P.acces('idees/index.html').then(function (a) {
     etat.moi = a.session.user.id;
     etat.admin = a.profil.role_reel === 'admin' && !a.profil.simulation;
+    etat.lecture = a.profil.role === 'invite_commerce';
     charger();
   }).catch(function () { /* accès refusé : message déjà affiché */ });
 })();
