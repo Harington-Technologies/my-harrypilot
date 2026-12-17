@@ -7,6 +7,7 @@
   var NOMS_MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   var moisNom = function (m) { return NOMS_MOIS[m - 1]; };
   var date = function (d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; };
+  var PRODUCTIF = 'Productif (déjà dans la production)', HORS = 'Hors masse salariale (loyer, frais…)';
   var CATS = ['Consultants en mission', 'Intercontrat', 'Consultants sans production', 'Commerce', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants', 'Licenciement', 'Absences longues', 'Maternité / paternité'];
   var etat = { annee: new Date().getFullYear(), bulletins: [], vsa: [], forcees: {}, cat: '', filtre: '', tri: 'cout', sens: -1, lu: null, admin: false };
 
@@ -50,6 +51,9 @@
       etat.vsa = await tout('paie_production_vsa', function (q) { return q.eq('annee', etat.annee); });
       etat.corr = {};
       (await tout('paie_correspondances', function (q) { return q; })).forEach(function (c) { etat.corr[c.vsa_nom] = c.matricule; });
+      etat.achats = await tout('achats_hors_affaire', function (q) { return q.eq('annee', etat.annee); });
+      etat.classes = {};
+      (await tout('achats_classement', function (q) { return q; })).forEach(function (c) { etat.classes[c.fournisseur] = c.categorie; });
       etat.forcees = {};
       (await tout('paie_categories', function (q) { return q; })).forEach(function (c) { etat.forcees[c.matricule] = c.categorie; });
     } catch (e) { $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(e)) + '</div>'; return; }
@@ -113,6 +117,36 @@
     return '<br><select class="mini cat-sal" data-mat="' + esc(s.matricule) + '" aria-label="Catégorie de ' + esc(s.nom + ' ' + (s.prenom || '')) + '">' +
       '<option value="">Auto : ' + esc(s.catAuto) + '</option>' +
       CATS.map(function (c) { return '<option' + (s.force && c === s.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
+  }
+
+  // ---------- Prestataires payés sur facture, sans affaire client ----------
+  function prestataires() {
+    var f = {};
+    (etat.achats || []).forEach(function (a) {
+      var x = f[a.fournisseur] = f[a.fournisseur] || { nom: a.fournisseur, n: 0, ht: 0, objets: [], affect: [] };
+      x.n++; x.ht += Number(a.montant_ht) || 0;
+      var o = (a.objet || '').trim(); if (o && x.objets.indexOf(o) < 0) x.objets.push(o);
+      if (a.affectation && x.affect.indexOf(a.affectation) < 0) x.affect.push(a.affectation);
+    });
+    return Object.keys(f).map(function (k) { var x = f[k]; x.cat = etat.classes[k] || ''; return x; }).filter(function (x) { return Math.abs(x.ht) >= 1; });
+  }
+  function prestaCat(c) { return prestataires().filter(function (x) { return x.cat === c; }).reduce(function (a, x) { return a + x.ht; }, 0); }
+  function blocPresta() {
+    var l = prestataires(); if (!l.length) return '';
+    var aClasser = l.filter(function (x) { return !x.cat; });
+    var vue = (etat.prestaTous ? l : aClasser).slice().sort(function (a, b) { return b.ht - a.ht; });
+    var tot = l.reduce(function (a, x) { return a + x.ht; }, 0), totAC = aClasser.reduce(function (a, x) { return a + x.ht; }, 0);
+    var html = '<div class="carte"><div class="ligne-titre"><h2>Prestataires et sous-traitants hors affaire</h2>' +
+      '<label class="en-ligne case"><input type="checkbox" id="presta-tous"' + (etat.prestaTous ? ' checked' : '') + '> Afficher aussi ceux déjà classés</label></div>' +
+      '<p class="small muted" style="margin: 4px 0 8px">Factures d\'achat ' + etat.annee + ' rattachées à aucune affaire : ' + eur(tot) + ' chez ' + l.length + ' fournisseurs, dont ' + eur(totAC) + ' encore à classer (' + aClasser.length + '). ' +
+      'Classez chacun dans une catégorie de la masse salariale (son coût s\'ajoute à la colonne « Prestataires »), en « ' + esc(PRODUCTIF) + ' » s\'il produit sur des affaires (son coût est déjà dans VSA), ou en « ' + esc(HORS) + ' ».</p>';
+    if (!vue.length) return html + '<p class="muted">Tous les fournisseurs sont classés.</p></div>';
+    return html + '<div class="tableau"><table class="chiffres"><thead><tr><th>Fournisseur</th><th>Objet des factures</th><th>Factures</th><th>Montant HT</th><th>Catégorie</th></tr></thead><tbody>' +
+      vue.map(function (x) {
+        var sel = etat.admin ? '<select class="mini presta-cat" data-fourn="' + esc(x.nom) + '" aria-label="Catégorie de ' + esc(x.nom) + '"><option value="">À classer</option>' +
+          CATS.concat([PRODUCTIF, HORS]).map(function (c) { return '<option' + (c === x.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : esc(x.cat || 'À classer');
+        return '<tr><td><strong>' + esc(x.nom) + '</strong>' + (x.affect.length ? '<br><span class="muted small">' + esc(x.affect.join(', ')) + '</span>' : '') + '</td><td class="small">' + esc(x.objets.slice(0, 3).join(' · ')) + (x.objets.length > 3 ? '…' : '') + '</td><td>' + x.n + '</td><td>' + eur(x.ht) + '</td><td class="small">' + sel + '</td></tr>';
+      }).join('') + '</tbody></table></div></div>';
   }
 
   function francaise(e) { return !e || /harington technologies/i.test(e); }
@@ -186,14 +220,15 @@
     html += '<tr class="total"><td>Total</td><td></td><td></td><td></td><td>' + eur(cum.brut) + '</td><td>' + eur(cum.ch) + '</td><td>' + eur(cum.cout) + '</td><td>' + n0(cum.j) + '</td><td>' + eur(cum.ca) + '</td></tr></tbody></table></div></div>';
 
     // Par catégorie
-    html += '<div class="carte"><h2>Par catégorie</h2><p class="small muted" style="margin: 4px 0 0">Un salarié est « en mission » s\'il a des jours produits dans VSA cette année ; sinon sa catégorie vient de son emploi sur le bulletin.</p><div class="tableau"><table class="chiffres"><thead><tr><th>Catégorie</th><th>Salariés</th><th>Coût employeur</th><th>Part</th><th>Jours produits</th><th>CA produit</th><th>CA − coût paie</th></tr></thead><tbody>' +
+    html += '<div class="carte"><h2>Par catégorie</h2><p class="small muted" style="margin: 4px 0 0">Un salarié est « en mission » s\'il a des jours produits dans VSA cette année ; sinon sa catégorie vient de son emploi sur le bulletin.</p><div class="tableau"><table class="chiffres"><thead><tr><th>Catégorie</th><th>Salariés</th><th>Coût employeur</th><th>Part</th><th>Prestataires</th><th>Coût total</th><th>Jours produits</th><th>CA produit</th><th>CA − coût paie</th></tr></thead><tbody>' +
       CATS.map(function (c) {
-        var l = sal.filter(function (s) { return s.cat === c; }); if (!l.length) return '';
+        var l = sal.filter(function (s) { return s.cat === c; }), pr = prestaCat(c); if (!l.length && !pr) return '';
         var co = l.reduce(function (a, s) { return a + s.cout; }, 0), ca = l.reduce(function (a, s) { return a + s.ca; }, 0), j = l.reduce(function (a, s) { return a + s.jours; }, 0);
-        return '<tr><td><button type="button" class="lien" data-cat="' + esc(c) + '">' + esc(c) + '</button></td><td>' + l.length + '</td><td>' + eur(co) + '</td><td>' + P.pct(co, tot.cout) + ' %</td><td>' + (j ? n0(j) : '') + '</td><td>' + (ca ? eur(ca) : '') + '</td><td>' + (ca ? '<span class="' + (ca - co < 0 ? 'neg' : '') + '">' + eur(ca - co) + '</span>' : '') + '</td></tr>';
+        return '<tr><td><button type="button" class="lien" data-cat="' + esc(c) + '">' + esc(c) + '</button></td><td>' + l.length + '</td><td>' + eur(co) + '</td><td>' + P.pct(co, tot.cout) + ' %</td><td>' + (pr ? eur(pr) : '') + '</td><td><strong>' + eur(co + pr) + '</strong></td><td>' + (j ? n0(j) : '') + '</td><td>' + (ca ? eur(ca) : '') + '</td><td>' + (ca ? '<span class="' + (ca - co < 0 ? 'neg' : '') + '">' + eur(ca - co) + '</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
 
     html += blocGroupe();
+    html += blocPresta();
 
     // Par salarié
     var f = etat.filtre.toLowerCase();
@@ -282,6 +317,14 @@
   });
   document.addEventListener('change', async function (e) {
     if (e.target.id === 'f-cat') { etat.cat = e.target.value; afficher(); return; }
+    if (e.target.id === 'presta-tous') { etat.prestaTous = e.target.checked; var yp = window.scrollY; afficher(); window.scrollTo(0, yp); return; }
+    if (e.target.classList.contains('presta-cat')) {
+      var fo = e.target.dataset.fourn, cv = e.target.value; e.target.disabled = true;
+      var rp = cv ? await db.from('achats_classement').upsert({ fournisseur: fo, categorie: cv, maj_le: new Date().toISOString() }) : await db.from('achats_classement').delete().eq('fournisseur', fo);
+      if (rp.error) { e.target.disabled = false; window.alert('Enregistrement impossible : ' + P.errText(rp.error)); return; }
+      if (cv) etat.classes[fo] = cv; else delete etat.classes[fo];
+      var yq = window.scrollY; afficher(); window.scrollTo(0, yq); return;
+    }
     if (e.target.classList.contains('corr')) {
       var vn = e.target.dataset.vsa, mt = e.target.value; if (!mt) return;
       e.target.disabled = true;
