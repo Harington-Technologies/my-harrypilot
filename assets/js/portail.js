@@ -251,7 +251,7 @@
   // Le filtrage des données est fait par la base ; ceci sert seulement à adapter l'affichage.
   function portee() {
     var p = droits.profil || {};
-    return { total: p.role === 'admin' || p.role === 'directeur', role: p.role, agence: p.role === 'responsable_agence' ? p.agence : null, commercial: p.commercial || null, admin: p.role === 'admin' };
+    return { total: p.role === 'admin' || p.role === 'directeur' || p.role === 'invite_commerce', role: p.role, agence: p.role === 'responsable_agence' ? p.agence : null, commercial: p.commercial || null, admin: p.role === 'admin' };
   }
 
   window.PORTAIL = {

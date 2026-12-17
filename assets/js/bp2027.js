@@ -80,7 +80,7 @@
       });
 
       // Saisies enregistrées : jours et inclusion. Une ligne saisie dont l'affaire a disparu de la production reste visible avec ses prix enregistrés.
-      var saisies = await tout('bp_previsionnel', function (q) { return q.select('*').eq('annee', ANNEE); });
+      var saisies = await tout('bp_previsionnel_lecture', function (q) { return q.select('*').eq('annee', ANNEE); });
       var parCle = {}; saisies.forEach(function (s) { parCle[s.affaire + '|' + s.collaborateur] = s; });
       saisies.forEach(function (s) {
         var k = s.affaire + '|' + s.collaborateur;
@@ -595,7 +595,8 @@
     // En simulation, la base refuse toute saisie : la page passe en lecture seule pour ne rien laisser croire enregistré.
     etat.simulation = acc && acc.profil && acc.profil.simulation || null;
     // En simulation, la saisie reste possible sur le périmètre simulé (la base le contrôle) ; elle est enregistrée au nom de l'admin.
-    etat.peutEcrire = true;
+    // L'invité Commerce consulte sans rien saisir (la base refuse aussi ses écritures).
+    etat.peutEcrire = !(acc && acc.profil && acc.profil.role === 'invite_commerce');
     $('agence').addEventListener('change', function () { etat.agence = $('agence').value; etat.com = ''; listeCommerciaux(); afficher(); });
     $('com').addEventListener('change', function () { etat.com = $('com').value; listeClients(); afficher(); });
     $('client').addEventListener('change', function () { etat.client = $('client').value; afficher(); });
