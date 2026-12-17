@@ -138,7 +138,7 @@
       th('cout', 'Coût paie') + th('coutMois', 'Coût / mois') + th('jours', 'Jours produits') + th('coutJour', 'Coût paie / jour produit') + '<th>Coût VSA</th>' + th('ecart', 'Écart VSA', 'Coût paie − coût VSA') + th('ca', 'CA produit') + th('marge', 'CA − coût paie') + '</tr></thead><tbody>' +
       liste.map(function (s) {
         var es = (s.entree && +s.entree.slice(0, 4) === etat.annee ? 'entré le ' + date(s.entree) : '') + (s.sortie ? (s.entree && +s.entree.slice(0, 4) === etat.annee ? ' · ' : '') + 'sorti le ' + date(s.sortie) : '');
-        return '<tr><td><strong>' + esc(s.nom) + '</strong> ' + esc(s.prenom || '') + '</td><td class="small">' + esc(s.emploi || '') + '</td><td class="small">' + esc(es) + '</td><td>' + s.nbMois + '</td>' +
+        return '<tr><td><strong>' + esc(s.nom) + '</strong> ' + esc(s.prenom || '') + '</td><td class="small">' + esc(s.emploi || '') + celluleCat(s) + '</td><td class="small">' + esc(es) + '</td><td>' + s.nbMois + '</td>' +
           '<td><strong>' + eur(s.cout) + '</strong></td><td>' + eur(s.coutMois) + '</td><td>' + (s.jours ? n0(s.jours) : '') + '</td><td>' + (s.coutJour ? eur(s.coutJour) : '') + '</td>' +
           '<td>' + (s.jours ? eur(s.coutVsa) : '') + '</td><td>' + (s.jours ? '<span class="' + (s.cout - s.coutVsa > 0 ? 'neg' : '') + '">' + eur(s.cout - s.coutVsa) + '</span>' : '') + '</td>' +
           '<td>' + (s.ca ? eur(s.ca) : '') + '</td><td>' + (s.jours ? '<span class="' + (s.marge < 0 ? 'neg' : '') + '">' + eur(s.marge) + '</span>' : '') + '</td></tr>';
