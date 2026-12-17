@@ -8,7 +8,7 @@
   var moisNom = function (m) { return NOMS_MOIS[m - 1]; };
   var date = function (d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; };
   var CATS = ['Consultants en mission', 'Consultants sans production', 'Commerce', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants'];
-  var etat = { annee: new Date().getFullYear(), bulletins: [], vsa: [], cat: '', filtre: '', tri: 'cout', sens: -1, lu: null, admin: false };
+  var etat = { annee: new Date().getFullYear(), bulletins: [], vsa: [], forcees: {}, cat: '', filtre: '', tri: 'cout', sens: -1, lu: null, admin: false };
 
   async function tout(table, f) {
     var res = [], de = 0;
@@ -27,6 +27,8 @@
     try {
       etat.bulletins = await tout('paie_bulletins', function (q) { return q.eq('annee', etat.annee); });
       etat.vsa = await tout('paie_production_vsa', function (q) { return q.eq('annee', etat.annee); });
+      etat.forcees = {};
+      (await tout('paie_categories', function (q) { return q; })).forEach(function (c) { etat.forcees[c.matricule] = c.categorie; });
     } catch (e) { $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(e)) + '</div>'; return; }
     calculer(); afficher();
   }
@@ -68,10 +70,18 @@
       s.jours += Number(v.jours) || 0; s.coutVsa += Number(v.cout_vsa) || 0; s.ca += Number(v.ca) || 0;
       var m = s.vsaMois[v.mois] = s.vsaMois[v.mois] || { jours: 0, ca: 0 }; m.jours += Number(v.jours) || 0; m.ca += Number(v.ca) || 0;
     });
-    sal.forEach(function (s) { s.nbMois = Object.keys(s.mois).length; s.cat = categorie(s); s.coutMois = s.nbMois ? s.cout / s.nbMois : 0; s.coutJour = s.jours ? s.cout / s.jours : null; s.marge = s.ca - s.cout; });
+    sal.forEach(function (s) { s.nbMois = Object.keys(s.mois).length; s.catAuto = categorie(s); s.cat = etat.forcees[s.matricule] || s.catAuto; s.force = !!etat.forcees[s.matricule]; s.coutMois = s.nbMois ? s.cout / s.nbMois : 0; s.coutJour = s.jours ? s.cout / s.jours : null; s.marge = s.ca - s.cout; });
     etat.salaries = sal;
     var moisMax = 0; etat.bulletins.forEach(function (b) { if (b.mois > moisMax) moisMax = b.mois; });
     etat.moisMax = moisMax;
+  }
+
+  // Catégorie : calculée (VSA puis emploi) ; la direction peut la corriger salarié par salarié.
+  function celluleCat(s) {
+    if (!etat.admin) return '<br><span class="muted">' + esc(s.cat) + '</span>';
+    return '<br><select class="mini cat-sal" data-mat="' + esc(s.matricule) + '" aria-label="Catégorie de ' + esc(s.nom + ' ' + (s.prenom || '')) + '">' +
+      '<option value="">Auto : ' + esc(s.catAuto) + '</option>' +
+      CATS.map(function (c) { return '<option' + (s.force && c === s.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
   }
 
   function tuile(nom, valeur, cible) { return '<div class="tuile"><span class="nom">' + nom + '</span><span class="valeur">' + valeur + '</span><span class="cible">' + cible + '</span></div>'; }
@@ -187,7 +197,16 @@
     else { etat.cat = t.dataset.cat; }
     afficher();
   });
-  document.addEventListener('change', function (e) { if (e.target.id === 'f-cat') { etat.cat = e.target.value; afficher(); } });
+  document.addEventListener('change', async function (e) {
+    if (e.target.id === 'f-cat') { etat.cat = e.target.value; afficher(); return; }
+    if (!e.target.classList.contains('cat-sal')) return;
+    var mat = e.target.dataset.mat, v = e.target.value, sel = e.target;
+    sel.disabled = true;
+    var r = v ? await db.from('paie_categories').upsert({ matricule: mat, categorie: v, maj_le: new Date().toISOString() }) : await db.from('paie_categories').delete().eq('matricule', mat);
+    if (r.error) { sel.disabled = false; window.alert('Enregistrement impossible : ' + P.errText(r.error)); return; }
+    if (v) etat.forcees[mat] = v; else delete etat.forcees[mat];
+    var y = window.scrollY; calculer(); afficher(); window.scrollTo(0, y);
+  });
   document.addEventListener('input', function (e) {
     if (e.target.id !== 'f-texte') return;
     etat.filtre = e.target.value; var pos = e.target.selectionStart; afficher();
