@@ -1,0 +1,206 @@
+// Finance › Masse salariale : bulletins de paie importés (récapitulatif mensuel), rapprochés de la production VSA des internes.
+(function () {
+  'use strict';
+  var P = window.PORTAIL, db = P.db, esc = P.esc, eur = P.eur, n0 = P.n0;
+  var $ = function (id) { return document.getElementById(id); };
+  var MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  var NOMS_MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+  var moisNom = function (m) { return NOMS_MOIS[m - 1]; };
+  var date = function (d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; };
+  var CATS = ['Consultants en mission', 'Consultants sans production', 'Commerce', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants'];
+  var etat = { annee: new Date().getFullYear(), bulletins: [], vsa: [], cat: '', filtre: '', tri: 'cout', sens: -1, lu: null, admin: false };
+
+  async function tout(table, f) {
+    var res = [], de = 0;
+    for (;;) {
+      var r = await f(db.from(table).select('*')).range(de, de + 999);
+      if (r.error) throw r.error;
+      res = res.concat(r.data || []);
+      if (!r.data || r.data.length < 1000) return res;
+      de += 1000;
+    }
+  }
+  function jetons(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z]+/).filter(function (t) { return t.length >= 3 && t !== 'NEE' && t !== 'EPOUX'; }); }
+
+  async function charger() {
+    $('contenu').innerHTML = '<p class="muted">Chargement…</p>';
+    try {
+      etat.bulletins = await tout('paie_bulletins', function (q) { return q.eq('annee', etat.annee); });
+      etat.vsa = await tout('paie_production_vsa', function (q) { return q.eq('annee', etat.annee); });
+    } catch (e) { $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(e)) + '</div>'; return; }
+    calculer(); afficher();
+  }
+
+  function categorie(s) {
+    var e = (s.emploi || '').toLowerCase();
+    if (/stagiaire|apprenti|alternan/.test(e) || /stagiaire/i.test(s.statut || '')) return 'Stagiaires et alternants';
+    if (s.jours > 0) return 'Consultants en mission';
+    if (/affaires|commercial|business|vente|account/.test(e)) return 'Commerce';
+    if (/recrut|ressources humaines|\brh\b|talent/.test(e)) return 'Recrutement et RH';
+    if (/consultant|développeur|developpeur|ingénieur|ingenieur|architecte|chef de projet|data|qa|test|devops|analyst|expert|technicien|scrum/.test(e)) return 'Consultants sans production';
+    return 'Direction et support';
+  }
+
+  function calculer() {
+    var parMat = {};
+    etat.bulletins.forEach(function (b) {
+      var s = parMat[b.matricule] = parMat[b.matricule] || { matricule: b.matricule, nom: b.nom, prenom: b.prenom, emploi: b.emploi, statut: b.statut, entree: b.entree, sortie: b.sortie, mois: {}, brut: 0, charges: 0, cout: 0, net: 0 };
+      if (b.mois >= (s.dernier || 0)) { s.emploi = b.emploi || s.emploi; s.statut = b.statut || s.statut; s.dernier = b.mois; }
+      if (b.sortie && (!s.sortie || b.sortie > s.sortie)) s.sortie = b.sortie;
+      if (b.entree && (!s.entree || b.entree > s.entree)) s.entree = b.entree;
+      if (Number(b.brut) || Number(b.cout_global)) s.mois[b.mois] = true;
+      s.brut += Number(b.brut) || 0; s.charges += Number(b.charges_patronales) || 0; s.cout += Number(b.cout_global) || 0; s.net += Number(b.net_paye) || 0;
+    });
+    var sal = Object.keys(parMat).map(function (k) { var s = parMat[k]; s.j = jetons(s.nom + ' ' + (s.prenom || '')); s.jours = 0; s.coutVsa = 0; s.ca = 0; s.vsaMois = {}; s.noms = []; return s; });
+    // Rapprochement avec VSA : tous les mots du nom VSA se retrouvent dans le nom de paie.
+    etat.nonRapproches = [];
+    var cache = {};
+    etat.vsa.forEach(function (v) {
+      var k = v.collaborateur;
+      if (!(k in cache)) {
+        var jv = jetons(k);
+        var cands = jv.length ? sal.filter(function (s) { return jv.every(function (t) { return s.j.indexOf(t) >= 0; }); }) : [];
+        cache[k] = cands.length === 1 ? cands[0] : null;
+        if (!cache[k] && etat.nonRapproches.indexOf(k) < 0) etat.nonRapproches.push(k);
+      }
+      var s = cache[k]; if (!s) return;
+      if (s.noms.indexOf(k) < 0) s.noms.push(k);
+      s.jours += Number(v.jours) || 0; s.coutVsa += Number(v.cout_vsa) || 0; s.ca += Number(v.ca) || 0;
+      var m = s.vsaMois[v.mois] = s.vsaMois[v.mois] || { jours: 0, ca: 0 }; m.jours += Number(v.jours) || 0; m.ca += Number(v.ca) || 0;
+    });
+    sal.forEach(function (s) { s.nbMois = Object.keys(s.mois).length; s.cat = categorie(s); s.coutMois = s.nbMois ? s.cout / s.nbMois : 0; s.coutJour = s.jours ? s.cout / s.jours : null; s.marge = s.ca - s.cout; });
+    etat.salaries = sal;
+    var moisMax = 0; etat.bulletins.forEach(function (b) { if (b.mois > moisMax) moisMax = b.mois; });
+    etat.moisMax = moisMax;
+  }
+
+  function tuile(nom, valeur, cible) { return '<div class="tuile"><span class="nom">' + nom + '</span><span class="valeur">' + valeur + '</span><span class="cible">' + cible + '</span></div>'; }
+
+  function afficher() {
+    var html = '';
+    if (etat.admin) html += blocImport();
+    if (!etat.bulletins.length) { $('contenu').innerHTML = html + '<div class="carte"><p class="muted">Aucun bulletin importé pour ' + etat.annee + '. Importez le PDF des bulletins de paie ci-dessus.</p></div>'; brancherImport(); return; }
+    var sal = etat.salaries, tot = { brut: 0, charges: 0, cout: 0, ca: 0, coutMission: 0 };
+    sal.forEach(function (s) { tot.brut += s.brut; tot.charges += s.charges; tot.cout += s.cout; tot.ca += s.ca; if (s.cat === 'Consultants en mission') tot.coutMission += s.cout; });
+    var mm = etat.moisMax, effFin = sal.filter(function (s) { return s.mois[mm]; }).length;
+    var effMoy = 0; for (var m = 1; m <= mm; m++) effMoy += sal.filter(function (s) { return s.mois[m]; }).length; effMoy = mm ? effMoy / mm : 0;
+    html += '<div class="grille">' +
+      tuile('Masse salariale (coût employeur)', eur(tot.cout), 'janvier → ' + moisNom(mm).toLowerCase() + ' ' + etat.annee) +
+      tuile('Salaires bruts', eur(tot.brut), 'charges patronales ' + eur(tot.charges) + ' (' + P.pct(tot.charges, tot.brut) + ' % du brut)') +
+      tuile('Effectif', n0(effFin), 'payés en ' + MOIS[mm - 1] + ' · moyenne ' + effMoy.toFixed(0) + ' sur la période') +
+      tuile('Coût mensuel moyen', eur(effMoy && mm ? tot.cout / mm / effMoy : 0), 'par salarié, toutes charges') + '</div>';
+
+    // Par mois
+    html += '<div class="carte"><h2>Par mois</h2><div class="tableau"><table class="chiffres"><thead><tr><th>Mois</th><th>Effectif</th><th>Entrées</th><th>Sorties</th><th>Brut</th><th>Charges patronales</th><th>Coût employeur</th><th>Jours produits (VSA)</th><th>CA produit par les internes</th></tr></thead><tbody>';
+    var cum = { brut: 0, ch: 0, cout: 0, j: 0, ca: 0 };
+    for (m = 1; m <= mm; m++) {
+      var bs = etat.bulletins.filter(function (b) { return b.mois === m; });
+      var x = { brut: 0, ch: 0, cout: 0 }; bs.forEach(function (b) { x.brut += +b.brut || 0; x.ch += +b.charges_patronales || 0; x.cout += +b.cout_global || 0; });
+      var eff = sal.filter(function (s) { return s.mois[m]; }).length;
+      var ent = sal.filter(function (s) { return s.entree && +s.entree.slice(0, 4) === etat.annee && +s.entree.slice(5, 7) === m; }).length;
+      var sor = sal.filter(function (s) { return s.sortie && +s.sortie.slice(0, 4) === etat.annee && +s.sortie.slice(5, 7) === m; }).length;
+      var j = 0, ca = 0; sal.forEach(function (s) { var v = s.vsaMois[m]; if (v) { j += v.jours; ca += v.ca; } });
+      cum.brut += x.brut; cum.ch += x.ch; cum.cout += x.cout; cum.j += j; cum.ca += ca;
+      html += '<tr><td>' + moisNom(m) + '</td><td>' + eff + '</td><td>' + (ent || '') + '</td><td>' + (sor || '') + '</td><td>' + eur(x.brut) + '</td><td>' + eur(x.ch) + '</td><td><strong>' + eur(x.cout) + '</strong></td><td>' + n0(j) + '</td><td>' + eur(ca) + '</td></tr>';
+    }
+    html += '<tr class="total"><td>Total</td><td></td><td></td><td></td><td>' + eur(cum.brut) + '</td><td>' + eur(cum.ch) + '</td><td>' + eur(cum.cout) + '</td><td>' + n0(cum.j) + '</td><td>' + eur(cum.ca) + '</td></tr></tbody></table></div></div>';
+
+    // Par catégorie
+    html += '<div class="carte"><h2>Par catégorie</h2><p class="small muted" style="margin: 4px 0 0">Un salarié est « en mission » s\'il a des jours produits dans VSA cette année ; sinon sa catégorie vient de son emploi sur le bulletin.</p><div class="tableau"><table class="chiffres"><thead><tr><th>Catégorie</th><th>Salariés</th><th>Coût employeur</th><th>Part</th><th>Jours produits</th><th>CA produit</th><th>CA − coût paie</th></tr></thead><tbody>' +
+      CATS.map(function (c) {
+        var l = sal.filter(function (s) { return s.cat === c; }); if (!l.length) return '';
+        var co = l.reduce(function (a, s) { return a + s.cout; }, 0), ca = l.reduce(function (a, s) { return a + s.ca; }, 0), j = l.reduce(function (a, s) { return a + s.jours; }, 0);
+        return '<tr><td><button type="button" class="lien" data-cat="' + esc(c) + '">' + esc(c) + '</button></td><td>' + l.length + '</td><td>' + eur(co) + '</td><td>' + P.pct(co, tot.cout) + ' %</td><td>' + (j ? n0(j) : '') + '</td><td>' + (ca ? eur(ca) : '') + '</td><td>' + (ca ? '<span class="' + (ca - co < 0 ? 'neg' : '') + '">' + eur(ca - co) + '</span>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+
+    // Par salarié
+    var f = etat.filtre.toLowerCase();
+    var liste = sal.filter(function (s) { return (!etat.cat || s.cat === etat.cat) && (!f || (s.nom + ' ' + (s.prenom || '') + ' ' + (s.emploi || '')).toLowerCase().indexOf(f) >= 0); });
+    var cles = { nom: function (s) { return s.nom; }, cout: function (s) { return s.cout; }, coutMois: function (s) { return s.coutMois; }, jours: function (s) { return s.jours; }, coutJour: function (s) { return s.coutJour || 0; }, ca: function (s) { return s.ca; }, marge: function (s) { return s.jours ? s.marge : -Infinity; }, ecart: function (s) { return s.jours ? s.cout - s.coutVsa : -Infinity; } };
+    var k = cles[etat.tri] || cles.cout;
+    liste.sort(function (a, b) { var x = k(a), y = k(b); return (x < y ? -1 : x > y ? 1 : 0) * etat.sens; });
+    var th = function (cle, nom, titre) { return '<th><button type="button" class="lien tri" data-tri="' + cle + '"' + (titre ? ' title="' + esc(titre) + '"' : '') + '>' + nom + (etat.tri === cle ? (etat.sens < 0 ? ' ↓' : ' ↑') : '') + '</button></th>'; };
+    html += '<div class="carte"><div class="ligne-titre"><h2>Par salarié</h2>' +
+      '<label class="en-ligne">Catégorie<select id="f-cat"><option value="">Toutes</option>' + CATS.map(function (c) { return '<option' + (c === etat.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="en-ligne">Rechercher<input type="search" id="f-texte" value="' + esc(etat.filtre) + '" placeholder="Nom, emploi…"></label></div>' +
+      '<p class="small muted" style="margin: 4px 0 8px">Coût paie = coût employeur du bulletin (brut + charges + éléments non soumis). Écart VSA = coût paie − coût retenu dans VSA pour les jours produits : c\'est ce que coûtent les congés, l\'intercontrat et les écarts de taux.</p>' +
+      '<div class="tableau"><table class="chiffres"><thead><tr>' + th('nom', 'Salarié') + '<th>Emploi</th><th>Entrée / sortie</th><th>Mois payés</th>' +
+      th('cout', 'Coût paie') + th('coutMois', 'Coût / mois') + th('jours', 'Jours produits') + th('coutJour', 'Coût paie / jour produit') + '<th>Coût VSA</th>' + th('ecart', 'Écart VSA', 'Coût paie − coût VSA') + th('ca', 'CA produit') + th('marge', 'CA − coût paie') + '</tr></thead><tbody>' +
+      liste.map(function (s) {
+        var es = (s.entree && +s.entree.slice(0, 4) === etat.annee ? 'entré le ' + date(s.entree) : '') + (s.sortie ? (s.entree && +s.entree.slice(0, 4) === etat.annee ? ' · ' : '') + 'sorti le ' + date(s.sortie) : '');
+        return '<tr><td><strong>' + esc(s.nom) + '</strong> ' + esc(s.prenom || '') + '</td><td class="small">' + esc(s.emploi || '') + '</td><td class="small">' + esc(es) + '</td><td>' + s.nbMois + '</td>' +
+          '<td><strong>' + eur(s.cout) + '</strong></td><td>' + eur(s.coutMois) + '</td><td>' + (s.jours ? n0(s.jours) : '') + '</td><td>' + (s.coutJour ? eur(s.coutJour) : '') + '</td>' +
+          '<td>' + (s.jours ? eur(s.coutVsa) : '') + '</td><td>' + (s.jours ? '<span class="' + (s.cout - s.coutVsa > 0 ? 'neg' : '') + '">' + eur(s.cout - s.coutVsa) + '</span>' : '') + '</td>' +
+          '<td>' + (s.ca ? eur(s.ca) : '') + '</td><td>' + (s.jours ? '<span class="' + (s.marge < 0 ? 'neg' : '') + '">' + eur(s.marge) + '</span>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      (etat.nonRapproches.length ? '<details class="small" style="margin-top: 10px"><summary>' + etat.nonRapproches.length + ' internes VSA sans bulletin correspondant (autre société du groupe, nom différent…)</summary><p>' + etat.nonRapproches.map(esc).join(', ') + '</p></details>' : '') + '</div>';
+    $('contenu').innerHTML = html;
+    brancherImport();
+  }
+
+  // ---------- Import du PDF des bulletins (direction) ----------
+  function blocImport() {
+    var l = etat.lu;
+    var apercu = '';
+    if (l && l.lignes) {
+      var mois = {}; l.lignes.forEach(function (r) { var k = r.annee + '-' + String(r.mois).padStart(2, '0'); mois[k] = (mois[k] || 0) + 1; });
+      var s = function (k) { return l.lignes.reduce(function (a, r) { return a + (Number(r[k]) || 0); }, 0); };
+      apercu = '<div class="apercu-import"><p><strong>' + l.lignes.length + ' bulletins lus</strong> dans « ' + esc(l.nom) + ' » : ' + Object.keys(mois).sort().map(function (k) { return moisNom(+k.slice(5)) + ' ' + k.slice(0, 4) + ' (' + mois[k] + ')'; }).join(', ') + '.</p>' +
+        '<p class="small">Brut ' + eur(s('brut')) + ' · charges patronales ' + eur(s('charges_patronales')) + ' · coût employeur ' + eur(s('cout_global')) + '. Vérifiez ces totaux avec le journal de paie avant d\'enregistrer.</p>' +
+        '<p class="small muted">Seuls les montants du récapitulatif, l\'emploi, le statut et les dates d\'entrée et de sortie sont enregistrés : ni numéro de sécurité sociale, ni IBAN, ni adresse.</p>' +
+        '<button type="button" class="bouton" id="enregistrer-paie">Enregistrer (remplace ces ' + Object.keys(mois).length + ' mois)</button> <button type="button" class="bouton secondaire" id="annuler-paie">Annuler</button></div>';
+    }
+    return '<div class="carte"><h2>Importer des bulletins de paie</h2><p class="small muted" style="margin: 4px 0 10px">Le PDF des bulletins exporté du logiciel de paie (un ou plusieurs mois). Il est lu dans votre navigateur ; les mois qu\'il contient remplacent ceux déjà importés.</p>' +
+      '<label class="en-ligne">Fichier PDF<input type="file" id="fichier-paie" accept="application/pdf"' + (l && l.encours ? ' disabled' : '') + '></label> <span class="status" id="st-paie" role="status">' + (l && l.message ? esc(l.message) : '') + '</span>' + apercu + '</div>';
+  }
+
+  function brancherImport() {
+    var f = $('fichier-paie'); if (!f) return;
+    f.addEventListener('change', async function () {
+      var fic = f.files[0]; if (!fic) return;
+      etat.lu = { nom: fic.name, encours: true, message: 'Lecture du PDF…' }; afficher();
+      try {
+        var lignes = await window.PAIE_LECTURE.lire(fic, function (i, n) { var st = $('st-paie'); if (st) st.textContent = 'Lecture : page ' + i + ' sur ' + n + '…'; });
+        etat.lu = lignes.length ? { nom: fic.name, lignes: lignes } : { nom: fic.name, message: 'Aucun bulletin reconnu dans ce fichier.' };
+      } catch (e) { etat.lu = { nom: fic.name, message: 'Lecture impossible : ' + (e.message || e) }; }
+      afficher();
+    });
+    var a = $('annuler-paie'); if (a) a.addEventListener('click', function () { etat.lu = null; afficher(); });
+    var e = $('enregistrer-paie');
+    if (e) e.addEventListener('click', async function () {
+      e.disabled = true;
+      var lignes = etat.lu.lignes, mois = {};
+      lignes.forEach(function (r) { (mois[r.annee] = mois[r.annee] || {})[r.mois] = true; });
+      try {
+        for (var an in mois) { var r = await db.from('paie_bulletins').delete().eq('annee', +an).in('mois', Object.keys(mois[an]).map(Number)); if (r.error) throw r.error; }
+        for (var i = 0; i < lignes.length; i += 400) { var w = await db.from('paie_bulletins').insert(lignes.slice(i, i + 400)); if (w.error) throw w.error; }
+        etat.lu = { message: lignes.length + ' bulletins enregistrés.' };
+        etat.annee = +Object.keys(mois).sort().pop(); $('annee').value = etat.annee;
+        charger();
+      } catch (err) { etat.lu.message = 'Enregistrement impossible : ' + P.errText(err); e.disabled = false; afficher(); }
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-tri],[data-cat]'); if (!t) return;
+    if (t.dataset.tri) { if (etat.tri === t.dataset.tri) etat.sens = -etat.sens; else { etat.tri = t.dataset.tri; etat.sens = t.dataset.tri === 'nom' ? 1 : -1; } }
+    else { etat.cat = t.dataset.cat; }
+    afficher();
+  });
+  document.addEventListener('change', function (e) { if (e.target.id === 'f-cat') { etat.cat = e.target.value; afficher(); } });
+  document.addEventListener('input', function (e) {
+    if (e.target.id !== 'f-texte') return;
+    etat.filtre = e.target.value; var pos = e.target.selectionStart; afficher();
+    var t = $('f-texte'); t.focus(); t.setSelectionRange(pos, pos);
+  });
+
+  P.acces('finance/masse-salariale.html').then(function (a) {
+    if (!P.peutVoir('finance.paie')) { P.refus(); return; }
+    etat.admin = a.profil.role === 'admin' && !a.profil.simulation;
+    var sel = $('annee'), an = new Date().getFullYear();
+    for (var y = an; y >= 2024; y--) sel.insertAdjacentHTML('beforeend', '<option>' + y + '</option>');
+    sel.value = etat.annee;
+    sel.addEventListener('change', function () { etat.annee = +sel.value; charger(); });
+    charger();
+  }).catch(function () { /* message déjà affiché */ });
+})();

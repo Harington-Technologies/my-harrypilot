@@ -135,3 +135,12 @@ label.case { flex-direction: row; align-items: center; }
 label.case input { min-height: 0; width: auto; }
 @media (max-width: 700px) { .form-idee { grid-template-columns: 1fr; } }
 .form-idee textarea { font: inherit; }
+
+/* Finance › Masse salariale */
+.neg { color: var(--rouge); }
+table.chiffres td, table.chiffres th { white-space: nowrap; }
+table.chiffres td:not(:first-child):not(.small) { text-align: right; font-variant-numeric: tabular-nums; }
+table.chiffres td.small { white-space: normal; min-width: 140px; text-align: left; }
+button.lien.tri { text-decoration: none; color: inherit; font-weight: 600; }
+.apercu-import { margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--fond); }
+.apercu-import p { margin: 0 0 6px; }

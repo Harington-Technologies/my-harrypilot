@@ -89,7 +89,9 @@
         { code: 'commerce.agences', nom: 'Agences', href: 'commerce/agences.html' },
         { code: 'commerce.rfa', nom: 'RFA', href: 'commerce/rfa.html' }
       ] },
-      { code: 'marketing', nom: 'Marketing', bientot: true }, { code: 'finance', nom: 'Finance', bientot: true }, { code: 'rh', nom: 'RH', bientot: true },
+      { code: 'marketing', nom: 'Marketing', bientot: true }, { cle: 'finance', nom: 'Finance', sous: [
+        { code: 'finance.paie', nom: 'Masse salariale', href: 'finance/masse-salariale.html' }
+      ] }, { code: 'rh', nom: 'RH', bientot: true },
       { code: 'adv', nom: 'ADV', bientot: true }, { code: 'achats', nom: 'Achats', bientot: true }, { code: 'dt', nom: 'DT', bientot: true }
     ] },
     { section: 'Tous', groupes: [
