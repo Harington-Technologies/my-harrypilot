@@ -7,7 +7,7 @@
   var NOMS_MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   var moisNom = function (m) { return NOMS_MOIS[m - 1]; };
   var date = function (d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; };
-  var CATS = ['Consultants en mission', 'Intercontrat', 'Consultants sans production', 'Commerce', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants'];
+  var CATS = ['Consultants en mission', 'Intercontrat', 'Consultants sans production', 'Commerce', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants', 'Licenciement'];
   var etat = { annee: new Date().getFullYear(), bulletins: [], vsa: [], forcees: {}, cat: '', filtre: '', tri: 'cout', sens: -1, lu: null, admin: false };
 
   async function tout(table, f) {
