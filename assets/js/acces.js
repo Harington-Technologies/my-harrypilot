@@ -12,8 +12,10 @@
       db.from('roles').select('*').order('ordre'),
       db.from('agences').select('code, nom').order('ordre'),
       db.from('acces_rubriques').select('role, rubrique'),
-      db.from('agence_membres').select('nom, agence').order('nom')
+      db.from('agence_membres').select('nom, agence').order('nom'),
+      db.from('inscriptions_autorisees').select('*').order('ajoute_le')
     ]);
+    etat.externes = r[5].data || [];
     etat.membres = r[4].data || [];
     etat.droits = {}; (r[3].data || []).forEach(function (x) { etat.droits[x.role + '|' + x.rubrique] = true; });
     if (r[0].error) { $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(r[0].error)) + '</div>'; return; }
@@ -53,7 +55,16 @@
       }).join('') + (l.length ? '' : '<tr><td colspan="8" class="muted">Aucun compte.</td></tr>') + '</tbody></table></div></div>';
 
     html += '<div class="carte"><h2>Ajouter une personne</h2><p class="small" style="margin: 0">Chaque personne crée elle-même son compte depuis la page de connexion du portail, avec son adresse Harington (@harington.fr, @harington.eu ou @harington-it.fr). Le compte apparaît ici « en attente de validation », sans aucun accès, jusqu\'à ce que vous lui attribuiez un rôle.</p>' +
-      '<p class="small" style="margin: 8px 0 0">Lien à envoyer : <a href="' + esc(location.origin) + '/connexion.html">' + esc(location.origin) + '/connexion.html</a></p></div>';
+      '<p class="small" style="margin: 8px 0 0">Lien à envoyer : <a href="' + esc(location.origin) + '/connexion.html">' + esc(location.origin) + '/connexion.html</a></p>' +
+      '<h3 style="margin-top: 16px">Adresses hors Harington autorisées à s\'inscrire</h3>' +
+      '<p class="small" style="margin: 4px 0 8px">Pour une personne sans adresse du groupe. Une fois inscrite, elle reste « en attente » jusqu\'à ce que vous lui donniez un rôle.</p>' +
+      (etat.externes.length ? '<ul class="membres">' + etat.externes.map(function (x) {
+        var inscrit = etat.profils.some(function (p) { return p.email === x.email; });
+        return '<li>' + esc(x.email) + (x.note ? ' <span class="muted">— ' + esc(x.note) + '</span>' : '') + (inscrit ? ' <span class="badge">inscrit</span>' : ' <span class="muted small">pas encore inscrit</span>') +
+          ' <button type="button" class="lien" data-retirer-externe="' + esc(x.email) + '">retirer</button></li>';
+      }).join('') + '</ul>' : '') +
+      '<form class="en-ligne" id="form-externe"><label>Adresse e-mail<input type="email" id="ext-email" required></label><label>Note<input id="ext-note" placeholder="Ex. : Hamdi, partenaire"></label>' +
+      '<button type="submit" class="bouton secondaire">Autoriser</button><span class="status" id="st-externe" role="status"></span></form></div>';
 
     html += simulateur();
     html += matrice();
@@ -125,6 +136,20 @@
   }
 
   function brancher() {
+    var fe = $('form-externe');
+    if (fe) fe.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var r = await db.from('inscriptions_autorisees').insert({ email: $('ext-email').value.trim().toLowerCase(), note: $('ext-note').value.trim() || null });
+      if (r.error) { P.setStatus($('st-externe'), P.errText(r.error), 'error'); return; }
+      charger();
+    });
+    document.querySelectorAll('[data-retirer-externe]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        var r = await db.from('inscriptions_autorisees').delete().eq('email', b.dataset.retirerExterne);
+        if (r.error) { P.setStatus($('st-externe'), P.errText(r.error), 'error'); return; }
+        charger();
+      });
+    });
     document.querySelectorAll('[data-simuler]').forEach(function (b) {
       b.addEventListener('click', function () {
         var p = etat.profils.find(function (x) { return x.id === b.dataset.simuler; });

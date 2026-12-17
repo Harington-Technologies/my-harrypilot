@@ -7,7 +7,7 @@
 <title>Connexion — Portail du siège Harington</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Roboto+Slab:wght@400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/portail.css?v=87">
+<link rel="stylesheet" href="assets/css/portail.css?v=88">
 </head>
 <body data-racine="">
 <div class="connexion" style="flex-direction: column; gap: 28px">
@@ -47,8 +47,8 @@
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="assets/js/config.js?v=87"></script>
-<script src="assets/js/portail.js?v=87"></script>
+<script src="assets/js/config.js?v=88"></script>
+<script src="assets/js/portail.js?v=88"></script>
 <script>
 (function () {
   'use strict';
@@ -89,7 +89,10 @@
   });
   envoi('form-inscription', async function (d, st) {
     var email = d.get('email').trim();
-    if (!harington.test(email)) throw new Error('Adresse non autorisée');
+    if (!harington.test(email)) {
+      var ok = await db.rpc('inscription_autorisee', { p_email: email });
+      if (!ok.data) throw new Error('Adresse non autorisée');
+    }
     if ((d.get('mdp') || '').length < 12) throw new Error('Le mot de passe doit faire au moins 12 caractères.');
     var r = await db.auth.signUp({ email: email, password: d.get('mdp'), options: {
       data: { prenom: d.get('prenom').trim(), nom: d.get('nom').trim() },
