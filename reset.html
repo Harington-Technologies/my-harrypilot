@@ -32,7 +32,7 @@
   var lienKo = '<a href="connexion.html">Redemandez un lien</a> depuis la page de connexion (« Mot de passe oublié »).';
   if (h.get('error') || q.get('error')) {
     st.innerHTML = 'Ce lien n\'est plus valable : il a expiré ou a déjà été ouvert (parfois automatiquement par l\'antivirus de la messagerie). ' + lienKo;
-    st.className = 'status error';
+    st.className = 'status is-error';
   }
   f.addEventListener('submit', async function (e) {
     e.preventDefault();
@@ -40,9 +40,9 @@
     if (mdp.length < 12) { P.setStatus(st, 'Le mot de passe doit faire au moins 12 caractères.', 'error'); return; }
     var sess = await P.db.auth.getSession();
     if (!(sess.data && sess.data.session)) {
-      if (!tokenHash) { st.innerHTML = 'Lien de réinitialisation absent ou expiré. ' + lienKo; st.className = 'status error'; return; }
+      if (!tokenHash) { st.innerHTML = 'Lien de réinitialisation absent ou expiré. ' + lienKo; st.className = 'status is-error'; return; }
       var v = await P.db.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
-      if (v.error) { st.innerHTML = 'Ce lien n\'est plus valable (expiré ou déjà utilisé). ' + lienKo; st.className = 'status error'; return; }
+      if (v.error) { st.innerHTML = 'Ce lien n\'est plus valable (expiré ou déjà utilisé). ' + lienKo; st.className = 'status is-error'; return; }
     }
     var r = await P.db.auth.updateUser({ password: mdp });
     if (r.error) { P.setStatus(st, P.errText(r.error), 'error'); return; }
