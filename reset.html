@@ -25,10 +25,25 @@
 (function () {
   'use strict';
   var P = window.PORTAIL, f = document.getElementById('form-reset'), st = f.querySelector('.status');
+  var q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.replace(/^#/, ''));
+  // Le lien n'est vérifié qu'au clic sur « Enregistrer » (token_hash) : les antivirus de messagerie qui
+  // ouvrent les liens à l'avance (Outlook Safe Links) ne peuvent plus le consommer à la place de la personne.
+  var tokenHash = q.get('token_hash');
+  var lienKo = '<a href="connexion.html">Redemandez un lien</a> depuis la page de connexion (« Mot de passe oublié »).';
+  if (h.get('error') || q.get('error')) {
+    st.innerHTML = 'Ce lien n\'est plus valable : il a expiré ou a déjà été ouvert (parfois automatiquement par l\'antivirus de la messagerie). ' + lienKo;
+    st.className = 'status error';
+  }
   f.addEventListener('submit', async function (e) {
     e.preventDefault();
     var mdp = new FormData(f).get('mdp') || '';
     if (mdp.length < 12) { P.setStatus(st, 'Le mot de passe doit faire au moins 12 caractères.', 'error'); return; }
+    var sess = await P.db.auth.getSession();
+    if (!(sess.data && sess.data.session)) {
+      if (!tokenHash) { st.innerHTML = 'Lien de réinitialisation absent ou expiré. ' + lienKo; st.className = 'status error'; return; }
+      var v = await P.db.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
+      if (v.error) { st.innerHTML = 'Ce lien n\'est plus valable (expiré ou déjà utilisé). ' + lienKo; st.className = 'status error'; return; }
+    }
     var r = await P.db.auth.updateUser({ password: mdp });
     if (r.error) { P.setStatus(st, P.errText(r.error), 'error'); return; }
     P.setStatus(st, 'Mot de passe enregistré. Redirection…', 'ok');
