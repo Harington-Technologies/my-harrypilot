@@ -8,7 +8,7 @@
   var moisNom = function (m) { return NOMS_MOIS[m - 1]; };
   var date = function (d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; };
   var PRODUCTIF = 'Productif (déjà dans la production)', HORS = 'Hors masse salariale (loyer, frais…)';
-  var CATS = ['Consultants en mission', 'Intercontrat', 'Consultants sans production', 'Commerce', 'ADV', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants', 'Licenciement', 'Absences longues', 'Maternité / paternité', 'À clarifier', 'Avantages salariés'];
+  var CATS = ['Consultants en mission', 'Intercontrat', 'Consultants sans production', 'Commerce', 'Marketing', 'ADV', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants', 'Licenciement', 'Absences longues', 'Maternité / paternité', 'À clarifier', 'Avantages salariés'];
   var etat = { annee: new Date().getFullYear(), bulletins: [], vsa: [], forcees: {}, cat: '', filtre: '', tri: 'cout', sens: -1, lu: null, admin: false };
 
   async function tout(table, f) {
