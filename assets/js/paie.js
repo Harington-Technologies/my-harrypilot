@@ -169,16 +169,20 @@
     var vue = (filtre === '__a_classer' ? aClasser : filtre ? l.filter(function (x) { return (x.parCat[filtre] || 0) !== 0; }) : l).slice().sort(function (a, b) { return b.ht - a.ht; });
     // Répartition par catégorie (factures classées une à une comprises).
     var rep = {}; l.forEach(function (x) { Object.keys(x.parCat).forEach(function (c) { var r = rep[c] = rep[c] || { ht: 0, f: {} }; r.ht += x.parCat[c]; r.f[x.nom] = 1; }); });
-    var ordre = CATS.concat([PRODUCTIF, HORS, '']).filter(function (c) { return rep[c]; });
-    var tot = l.reduce(function (a, x) { return a + x.ht; }, 0), totAC = aClasser.reduce(function (a, x) { return a + x.aClasser; }, 0);
+    var ordre = CATS.concat([HORS, '']).filter(function (c) { return rep[c]; });
+    // Les factures classées « productif » sont déjà comptées dans les sous-traitants productifs : elles sortent du total.
+    var prod = rep[PRODUCTIF] || { ht: 0, f: {} };
+    var tot = l.reduce(function (a, x) { return a + x.ht; }, 0) - prod.ht, totAC = aClasser.reduce(function (a, x) { return a + x.aClasser; }, 0);
     var html = '<div class="carte"><div class="ligne-titre"><h2>Achats hors affaire : prestataires, sous-traitants et charges</h2>' +
       '<label class="en-ligne">Afficher<select id="presta-vue"><option value="__a_classer"' + (filtre === '__a_classer' ? ' selected' : '') + '>À classer (' + aClasser.length + ')</option><option value=""' + (filtre === '' ? ' selected' : '') + '>Tous les fournisseurs (' + l.length + ')</option>' +
         ordre.filter(function (c) { return c; }).map(function (c) { return '<option' + (filtre === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
-      '<p class="small muted" style="margin: 4px 0 8px">Factures d\'achat ' + etat.annee + ' rattachées à aucune affaire : ' + eur(tot) + ' chez ' + l.length + ' fournisseurs, dont ' + eur(totAC) + ' encore à classer (' + aClasser.length + ' fournisseurs). ' +
+      '<p class="small muted" style="margin: 4px 0 8px">Factures d\'achat ' + etat.annee + ' rattachées à aucune affaire : ' + eur(tot) + ' de coûts' + (prod.ht ? ' (sans les ' + eur(prod.ht) + ' de fournisseurs productifs, déjà comptés dans les sous-traitants)' : '') + ', dont ' + eur(totAC) + ' encore à classer (' + aClasser.length + ' fournisseurs). ' +
       'Choisissez « + Nouvelle catégorie… » dans une liste pour en créer une : elle s\'ajoute ensuite à toutes les listes. Classez chaque fournisseur, ou facture par facture avec « détail » quand il mélange plusieurs choses : une catégorie de la masse salariale (le coût s\'ajoute à la colonne « Prestataires » de la page Masse salariale), « ' + esc(PRODUCTIF) + ' » s\'il produit sur des affaires (coût déjà dans VSA), ou « ' + esc(HORS) + ' ».</p>';
     html += '<div class="tableau"><table class="chiffres repartition"><thead><tr><th>Catégorie</th><th>Fournisseurs</th><th>Montant HT</th><th>Part</th></tr></thead><tbody>' +
       ordre.map(function (c) { var r = rep[c]; return '<tr' + (filtre === (c || '__a_classer') ? ' class="actif"' : '') + '><td><button type="button" class="lien" data-presta-vue="' + esc(c || '__a_classer') + '">' + esc(c || 'À classer') + '</button></td><td>' + Object.keys(r.f).length + '</td><td>' + eur(r.ht) + '</td><td>' + P.pct(r.ht, tot) + ' %</td></tr>'; }).join('') +
-      '<tr class="total"><td>Total</td><td>' + l.length + '</td><td>' + eur(tot) + '</td><td>100 %</td></tr></tbody></table></div>';
+      '<tr class="total"><td>Total des achats hors affaire</td><td>' + (l.length - Object.keys(prod.f).filter(function (n) { return !Object.keys(rep).some(function (c) { return c !== PRODUCTIF && rep[c].f[n]; }); }).length) + '</td><td>' + eur(tot) + '</td><td>100 %</td></tr>' +
+      (prod.ht ? '<tr class="ecarte' + (filtre === PRODUCTIF ? ' actif' : '') + '"><td><button type="button" class="lien" data-presta-vue="' + esc(PRODUCTIF) + '">Écartés : fournisseurs productifs</button><br><span class="small muted">sans affaire dans VSA, mais leur coût est déjà dans les sous-traitants productifs</span></td><td>' + Object.keys(prod.f).length + '</td><td>' + eur(prod.ht) + '</td><td class="small muted">hors total</td></tr>' : '') +
+      '</tbody></table></div>';
     if (!vue.length) return html + '<p class="muted">' + (filtre === '__a_classer' ? 'Tous les fournisseurs sont classés. Choisissez « Tous les fournisseurs » ou une catégorie pour les revoir.' : 'Aucun fournisseur dans cette catégorie.') + '</p></div>';
     html += '<h3 style="margin-top: 16px">' + esc(filtre === '__a_classer' ? 'À classer' : filtre || 'Tous les fournisseurs') + '</h3>';
     html += '<div class="tableau"><table class="chiffres"><thead><tr><th>Fournisseur</th><th>Compte · objet des factures</th><th>N° de factures</th><th>Montant HT</th><th>Catégorie</th></tr></thead><tbody>';
