@@ -8,7 +8,7 @@
   var moisNom = function (m) { return NOMS_MOIS[m - 1]; };
   var date = function (d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; };
   var PRODUCTIF = 'Productif (déjà dans la production)', HORS = 'Hors masse salariale (loyer, frais…)';
-  var CATS = ['Consultants en mission', 'Intercontrat', 'Consultants sans production', 'Commerce', 'ADV', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants', 'Licenciement', 'Absences longues', 'Maternité / paternité', 'À clarifier'];
+  var CATS = ['Consultants en mission', 'Intercontrat', 'Consultants sans production', 'Commerce', 'ADV', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants', 'Licenciement', 'Absences longues', 'Maternité / paternité', 'À clarifier', 'Avantages salariés'];
   var etat = { annee: new Date().getFullYear(), bulletins: [], vsa: [], forcees: {}, cat: '', filtre: '', tri: 'cout', sens: -1, lu: null, admin: false };
 
   async function tout(table, f) {
@@ -125,7 +125,8 @@
   function prestataires() {
     var f = {};
     (etat.achats || []).forEach(function (a) {
-      var x = f[a.fournisseur] = f[a.fournisseur] || { nom: a.fournisseur, n: 0, ht: 0, objets: [], affect: [], factures: [] };
+      var x = f[a.fournisseur] = f[a.fournisseur] || { nom: a.fournisseur, n: 0, ht: 0, objets: [], affect: [], comptes: [], factures: [] };
+      if (a.nature && x.comptes.indexOf(a.nature) < 0) x.comptes.push(a.nature);
       x.n++; x.ht += Number(a.montant_ht) || 0;
       var o = (a.objet || '').trim(); if (o && x.objets.indexOf(o) < 0) x.objets.push(o);
       if (a.affectation && x.affect.indexOf(a.affectation) < 0) x.affect.push(a.affectation);
@@ -154,7 +155,7 @@
     var rep = {}; l.forEach(function (x) { Object.keys(x.parCat).forEach(function (c) { var r = rep[c] = rep[c] || { ht: 0, f: {} }; r.ht += x.parCat[c]; r.f[x.nom] = 1; }); });
     var ordre = CATS.concat([PRODUCTIF, HORS, '']).filter(function (c) { return rep[c]; });
     var tot = l.reduce(function (a, x) { return a + x.ht; }, 0), totAC = aClasser.reduce(function (a, x) { return a + x.aClasser; }, 0);
-    var html = '<div class="carte"><div class="ligne-titre"><h2>Prestataires et sous-traitants hors affaire</h2>' +
+    var html = '<div class="carte"><div class="ligne-titre"><h2>Achats hors affaire : prestataires, sous-traitants et charges</h2>' +
       '<label class="en-ligne">Afficher<select id="presta-vue"><option value="__a_classer"' + (filtre === '__a_classer' ? ' selected' : '') + '>À classer (' + aClasser.length + ')</option><option value=""' + (filtre === '' ? ' selected' : '') + '>Tous les fournisseurs (' + l.length + ')</option>' +
         ordre.filter(function (c) { return c; }).map(function (c) { return '<option' + (filtre === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
       '<p class="small muted" style="margin: 4px 0 8px">Factures d\'achat ' + etat.annee + ' rattachées à aucune affaire : ' + eur(tot) + ' chez ' + l.length + ' fournisseurs, dont ' + eur(totAC) + ' encore à classer (' + aClasser.length + ' fournisseurs). ' +
@@ -164,12 +165,12 @@
       '<tr class="total"><td>Total</td><td>' + l.length + '</td><td>' + eur(tot) + '</td><td>100 %</td></tr></tbody></table></div>';
     if (!vue.length) return html + '<p class="muted">' + (filtre === '__a_classer' ? 'Tous les fournisseurs sont classés. Choisissez « Tous les fournisseurs » ou une catégorie pour les revoir.' : 'Aucun fournisseur dans cette catégorie.') + '</p></div>';
     html += '<h3 style="margin-top: 16px">' + esc(filtre === '__a_classer' ? 'À classer' : filtre || 'Tous les fournisseurs') + '</h3>';
-    html += '<div class="tableau"><table class="chiffres"><thead><tr><th>Fournisseur</th><th>Objet des factures</th><th>N° de factures</th><th>Montant HT</th><th>Catégorie</th></tr></thead><tbody>';
+    html += '<div class="tableau"><table class="chiffres"><thead><tr><th>Fournisseur</th><th>Compte · objet des factures</th><th>N° de factures</th><th>Montant HT</th><th>Catégorie</th></tr></thead><tbody>';
     vue.forEach(function (x) {
       var ouvert = etat.fournOuvert === x.nom;
       var repartition = Object.keys(x.parCat).filter(function (c) { return c !== x.cat; }).map(function (c) { return (c || 'à classer') + ' ' + eur(x.parCat[c]); });
       var sel = etat.admin ? '<select class="mini presta-cat" data-fourn="' + esc(x.nom) + '" aria-label="Catégorie de ' + esc(x.nom) + '">' + optionsPresta(x.cat, 'À classer') + '</select>' : esc(x.cat || 'À classer');
-      html += '<tr><td><strong>' + esc(x.nom) + '</strong>' + (x.affect.length ? '<br><span class="muted small">' + esc(x.affect.join(', ')) + '</span>' : '') + '</td><td class="small">' + esc(x.objets.slice(0, 3).join(' · ')) + (x.objets.length > 3 ? '…' : '') + '</td><td class="small num-factures">' + x.n + ' facture' + (x.n > 1 ? 's' : '') + '<br><span class="muted">' + esc(x.factures.map(function (f) { return f.numero; }).filter(Boolean).join(', ')) + '</span></td><td>' + eur(x.ht) + '</td><td class="small">' + sel +
+      html += '<tr><td><strong>' + esc(x.nom) + '</strong>' + (x.affect.length ? '<br><span class="muted small">' + esc(x.affect.join(', ')) + '</span>' : '') + '</td><td class="small">' + (x.comptes.length ? '<span class="etiquette">' + esc(x.comptes.join(', ')) + '</span> ' : '') + esc(x.objets.slice(0, 3).join(' · ')) + (x.objets.length > 3 ? '…' : '') + '</td><td class="small num-factures">' + x.n + ' facture' + (x.n > 1 ? 's' : '') + '<br><span class="muted">' + esc(x.factures.map(function (f) { return f.numero; }).filter(Boolean).join(', ')) + '</span></td><td>' + eur(x.ht) + '</td><td class="small">' + sel +
         (repartition.length ? '<br><span class="muted">dont ' + esc(repartition.join(' · ')) + '</span>' : '') +
         '<br><button type="button" class="lien" data-fourn-detail="' + esc(x.nom) + '" aria-expanded="' + ouvert + '">' + (ouvert ? 'masquer le détail' : 'détail des factures') + '</button></td></tr>';
       if (ouvert) x.factures.slice().sort(function (a, b) { return (a.date_facture || '') < (b.date_facture || '') ? -1 : 1; }).forEach(function (a) {

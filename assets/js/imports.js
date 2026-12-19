@@ -40,7 +40,7 @@
     },
     {
       cle: 'achats', titre: 'Factures fournisseurs (BP)', table: 'vsa_achats', parAnnee: true,
-      aide: "Export VSA « Liste des factures fournisseurs » : sous-traitance et charges rattachées aux affaires. Le BP ajoute à chaque affaire ses charges externes (régularisations, apports d'affaires, achats) ; la sous-traitance et les entités du groupe sont déjà au coût par jour de la production.",
+      aide: "Export VSA « Liste des factures fournisseurs », à importer deux fois chaque mois : l'export de la sous-traitance et celui des charges (chacun ne remplace que ses propres factures). Le BP ajoute à chaque affaire ses charges externes (régularisations, apports d'affaires, achats) ; la sous-traitance et les entités du groupe sont déjà au coût par jour de la production.",
       lire: lireAchats
     },
     {
@@ -194,6 +194,9 @@
       st: idx(/^s\/t ou/i), compte: idx(/^charge ou achat \/ compte/i), aff: idx(/^charge ou achat \/ affaire/i), ht: idx(/^montant ht en devise d.entit/i) };
     if (c.four < 0 || c.per < 0 || c.ht < 0) throw new Error("Colonnes « Fournisseur », « Période Comptable » et « Montant HT en devise d'entité » introuvables : ce n'est pas l'export Liste des factures fournisseurs.");
     var out = [], sansAffaire = 0;
+    // VSA sort deux exports distincts : la sous-traitance (colonne « S/T » renseignée) et les charges.
+    // Chaque import ne remplace que les factures de sa famille, pour que l'un n'efface pas l'autre.
+    var famille = c.st >= 0 && lignes.slice(1).some(function (r) { return texte(r[c.st]); }) ? 'sous_traitance' : 'charges';
     lignes.slice(1).forEach(function (r) {
       var f = texte(r[c.four]);
       if (!f || /^sous total/i.test(f)) return;
@@ -204,9 +207,10 @@
       var type = st ? 'sous_traitance' : ch ? 'charge' : 'autre';
       if (type === 'charge' && !ref) sansAffaire++;
       out.push({ annee: p.annee, mois: p.mois, fournisseur: f, affectation: nomPropre(r[c.affect]), date_facture: dateIso(r[c.date]), numero: texte(r[c.num]), objet: texte(r[c.objet]),
-        type: type, nature: c.compte >= 0 ? texte(r[c.compte]) : null, affaire: ref ? ref[0] : null, affaires_texte: src || null, montant_ht: m, intragroupe: FOURNISSEURS_GROUPE.test(f) });
+        type: type, nature: c.compte >= 0 ? texte(r[c.compte]) : null, affaire: ref ? ref[0] : null, affaires_texte: src || null, montant_ht: m, intragroupe: FOURNISSEURS_GROUPE.test(f), famille: famille });
     });
-    return { lignes: out, annees: uniques(out.map(function (x) { return x.annee; })), avert: sansAffaire ? sansAffaire + ' charge(s) sans affaire reconnue' : '' };
+    return { lignes: out, annees: uniques(out.map(function (x) { return x.annee; })), famille: famille,
+      avert: (famille === 'charges' ? 'Export des charges : ' : 'Export de la sous-traitance : ') + 'seules les factures de ce type sont remplacées.' + (sansAffaire ? ' ' + sansAffaire + ' charge(s) sans affaire.' : '') };
   }
 
   // Liste des affaires : une ligne par affaire.
@@ -346,7 +350,7 @@
         '<div class="tableau"><table><thead><tr>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         ex.map(function (l) { return '<tr>' + cols.map(function (c) { return '<td>' + esc(l[c] == null ? '' : l[c]) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
         '<div class="actions" style="justify-content: flex-end"><p class="status" role="status" id="st-' + t.cle + '" style="margin-right: auto">' +
-        (t.parAnnee && r.annees.length ? 'Les données ' + r.annees.join(', ') + ' déjà importées seront remplacées.' : t.cle === 'affaires' ? 'Les affaires existantes sont mises à jour, les nouvelles ajoutées.' : t.periode ? 'Le précédent import sera remplacé.' : '') +
+        (t.parAnnee && r.annees.length ? (t.cle === 'achats' && r.famille ? 'Les factures de ' + (r.famille === 'charges' ? 'charges' : 'sous-traitance') + ' ' + r.annees.join(', ') + ' déjà importées seront remplacées (l\'autre export est conservé).' : 'Les données ' + r.annees.join(', ') + ' déjà importées seront remplacées.') : t.cle === 'affaires' ? 'Les affaires existantes sont mises à jour, les nouvelles ajoutées.' : t.periode ? 'Le précédent import sera remplacé.' : '') +
         '</p><button type="button" class="bouton" data-importer="' + t.cle + '"' + (r.lignes.length ? '' : ' disabled') + '>Importer</button></div>';
     } catch (err) {
       s.resultat = null;
@@ -402,7 +406,9 @@
       if (t.parAnnee) {
         for (var i = 0; i < r.annees.length; i++) {
           P.setStatus(st, 'Suppression des données ' + r.annees[i] + ' précédentes…');
-          var d = await db.from(t.table).delete().eq('annee', r.annees[i]);
+          var q = db.from(t.table).delete().eq('annee', r.annees[i]);
+          if (t.cle === 'achats' && r.famille) q = q.eq('famille', r.famille);
+          var d = await q;
           if (d.error) throw d.error;
         }
       }
