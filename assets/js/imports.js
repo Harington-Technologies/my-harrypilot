@@ -203,7 +203,7 @@
       var p = periode(r[c.per]), m = nombre(r[c.ht]);
       if (!p || m == null) return;
       var st = c.st >= 0 ? texte(r[c.st]) : null, ch = c.aff >= 0 ? texte(r[c.aff]) : null;
-      var src = st || ch || '', ref = /(I\d+_)?PRJ[A-Z]*\d{6,}/.exec(src) || /\b[A-Z]{2}\d{5}P\d{2}\b/.exec(src);
+      var src = st || ch || '', ref = /(I\d+_)?PRJ[A-Z]*\d{6,}/.exec(src) || /\b[A-Z]{2}\d{5}P\d{2}\b/.exec(src) || /\bHT\d{5,6}\b/.exec(src); // anciens codes d'affaire : HT17063
       var type = st ? 'sous_traitance' : ch ? 'charge' : 'autre';
       if (type === 'charge' && !ref) sansAffaire++;
       out.push({ annee: p.annee, mois: p.mois, fournisseur: f, affectation: nomPropre(r[c.affect]), date_facture: dateIso(r[c.date]), numero: texte(r[c.num]), objet: texte(r[c.objet]),
