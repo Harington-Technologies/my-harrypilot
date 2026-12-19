@@ -156,3 +156,6 @@ table.repartition { max-width: 720px; }
 table.repartition tr.actif td { background: var(--rose-clair); }
 
 table.chiffres td.num-factures { max-width: 240px; text-align: left; }
+
+.nouvelle-cat { display: inline-flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+.nouvelle-cat input { font: inherit; font-size: .85rem; padding: .2rem .4rem; min-width: 12rem; }

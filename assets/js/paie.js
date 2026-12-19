@@ -56,10 +56,23 @@
       (await tout('achats_classement', function (q) { return q; })).forEach(function (c) { etat.classes[c.fournisseur] = c.categorie; });
       etat.classesF = {};
       (await tout('achats_classement_factures', function (q) { return q; })).forEach(function (c) { etat.classesF[c.fournisseur + '|' + c.numero] = c.categorie; });
+      (await tout('paie_categories_perso', function (q) { return q.order('cree_le'); })).forEach(function (c) { ajouterCat(c.nom); });
       etat.forcees = {};
       (await tout('paie_categories', function (q) { return q; })).forEach(function (c) { etat.forcees[c.matricule] = c.categorie; });
     } catch (e) { $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(e)) + '</div>'; return; }
     calculer(); afficher();
+  }
+
+  var NOUVELLE = '__nouvelle';
+  function optNouvelle() { return '<option value="' + NOUVELLE + '">+ Nouvelle catégorie…</option>'; }
+  function ajouterCat(nom) {
+    var t = trouverCat(nom);
+    if (!t) { CATS.push(nom); t = nom; }
+    return t;
+  }
+  function trouverCat(nom) {
+    var k = nom.trim().toLowerCase();
+    return CATS.concat([PRODUCTIF, HORS]).filter(function (c) { return c.toLowerCase() === k; })[0];
   }
 
   function categorie(s) {
@@ -118,7 +131,7 @@
     if (!etat.admin) return '<br><span class="muted">' + esc(s.cat) + '</span>';
     return '<br><select class="mini cat-sal" data-mat="' + esc(s.matricule) + '" aria-label="Catégorie de ' + esc(s.nom + ' ' + (s.prenom || '')) + '">' +
       '<option value="">Auto : ' + esc(s.catAuto) + '</option>' +
-      CATS.map(function (c) { return '<option' + (s.force && c === s.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>';
+      CATS.map(function (c) { return '<option' + (s.force && c === s.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + optNouvelle() + '</select>';
   }
 
   // ---------- Prestataires payés sur facture, sans affaire client ----------
@@ -144,7 +157,7 @@
     }).filter(function (x) { return Math.abs(x.ht) >= 1; });
   }
   function prestaCat(c) { return prestataires().reduce(function (a, x) { return a + (x.parCat[c] || 0); }, 0); }
-  function optionsPresta(val, vide) { return '<option value="">' + vide + '</option>' + CATS.concat([PRODUCTIF, HORS]).map(function (c) { return '<option' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join(''); }
+  function optionsPresta(val, vide) { return '<option value="">' + vide + '</option>' + CATS.concat([PRODUCTIF, HORS]).map(function (c) { return '<option' + (c === val ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + optNouvelle(); }
   function blocPresta() {
     var l = prestataires(); if (!l.length) return '';
     var aClasser = l.filter(function (x) { return Math.abs(x.aClasser) >= 1; });
@@ -159,7 +172,7 @@
       '<label class="en-ligne">Afficher<select id="presta-vue"><option value="__a_classer"' + (filtre === '__a_classer' ? ' selected' : '') + '>À classer (' + aClasser.length + ')</option><option value=""' + (filtre === '' ? ' selected' : '') + '>Tous les fournisseurs (' + l.length + ')</option>' +
         ordre.filter(function (c) { return c; }).map(function (c) { return '<option' + (filtre === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
       '<p class="small muted" style="margin: 4px 0 8px">Factures d\'achat ' + etat.annee + ' rattachées à aucune affaire : ' + eur(tot) + ' chez ' + l.length + ' fournisseurs, dont ' + eur(totAC) + ' encore à classer (' + aClasser.length + ' fournisseurs). ' +
-      'Classez chaque fournisseur, ou facture par facture avec « détail » quand il mélange plusieurs choses : une catégorie de la masse salariale (le coût s\'ajoute à la colonne « Prestataires »), « ' + esc(PRODUCTIF) + ' » s\'il produit sur des affaires (coût déjà dans VSA), ou « ' + esc(HORS) + ' ».</p>';
+      'Choisissez « + Nouvelle catégorie… » dans une liste pour en créer une : elle s\'ajoute ensuite à toutes les listes. Classez chaque fournisseur, ou facture par facture avec « détail » quand il mélange plusieurs choses : une catégorie de la masse salariale (le coût s\'ajoute à la colonne « Prestataires »), « ' + esc(PRODUCTIF) + ' » s\'il produit sur des affaires (coût déjà dans VSA), ou « ' + esc(HORS) + ' ».</p>';
     html += '<div class="tableau"><table class="chiffres repartition"><thead><tr><th>Catégorie</th><th>Fournisseurs</th><th>Montant HT</th><th>Part</th></tr></thead><tbody>' +
       ordre.map(function (c) { var r = rep[c]; return '<tr' + (filtre === (c || '__a_classer') ? ' class="actif"' : '') + '><td><button type="button" class="lien" data-presta-vue="' + esc(c || '__a_classer') + '">' + esc(c || 'À classer') + '</button></td><td>' + Object.keys(r.f).length + '</td><td>' + eur(r.ht) + '</td><td>' + P.pct(r.ht, tot) + ' %</td></tr>'; }).join('') +
       '<tr class="total"><td>Total</td><td>' + l.length + '</td><td>' + eur(tot) + '</td><td>100 %</td></tr></tbody></table></div>';
@@ -351,7 +364,41 @@
     else { etat.cat = t.dataset.cat; }
     afficher();
   });
+  // Saisie libre d'une nouvelle catégorie, en ligne (sans boîte de dialogue).
+  function ouvrirSaisie(sel) {
+    sel.hidden = true;
+    var z = document.createElement('span');
+    z.className = 'nouvelle-cat';
+    z.innerHTML = '<input type="text" maxlength="60" placeholder="Nom de la catégorie" aria-label="Nouvelle catégorie"> <button type="button" class="mini" data-nc="ok">OK</button> <button type="button" class="mini lien" data-nc="annuler">Annuler</button>';
+    sel.parentNode.insertBefore(z, sel.nextSibling);
+    z.querySelector('input').focus();
+  }
+  function fermerSaisie() { var y = window.scrollY; afficher(); window.scrollTo(0, y); }
+  async function validerSaisie(z) {
+    var sel = z.previousSibling, inp = z.querySelector('input'), nom = inp.value.trim().replace(/\s+/g, ' ');
+    if (!nom) { inp.focus(); return; }
+    var existe = trouverCat(nom);
+    if (!existe) {
+      z.querySelectorAll('input,button').forEach(function (b) { b.disabled = true; });
+      var r = await db.from('paie_categories_perso').insert({ nom: nom });
+      if (r.error && r.error.code !== '23505') { z.querySelectorAll('input,button').forEach(function (b) { b.disabled = false; }); window.alert('Création impossible : ' + P.errText(r.error)); return; }
+    }
+    nom = ajouterCat(existe || nom);
+    var o = document.createElement('option'); o.textContent = nom; sel.appendChild(o);
+    sel.value = nom; sel.hidden = false; z.remove();
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-nc]'); if (!b) return;
+    if (b.dataset.nc === 'ok') validerSaisie(b.parentNode); else fermerSaisie();
+  });
+  document.addEventListener('keydown', function (e) {
+    var z = e.target.closest && e.target.closest('.nouvelle-cat'); if (!z || e.target.tagName !== 'INPUT') return;
+    if (e.key === 'Enter') { e.preventDefault(); validerSaisie(z); }
+    if (e.key === 'Escape') { e.preventDefault(); fermerSaisie(); }
+  });
   document.addEventListener('change', async function (e) {
+    if (e.target.value === NOUVELLE) { ouvrirSaisie(e.target); return; }
     if (e.target.id === 'f-cat') { etat.cat = e.target.value; afficher(); return; }
     if (e.target.id === 'presta-vue') { etat.prestaVue = e.target.value; var yp = window.scrollY; afficher(); window.scrollTo(0, yp); return; }
     if (e.target.classList.contains('facture-cat')) {
