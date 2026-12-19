@@ -9,6 +9,9 @@
   var date = function (d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; };
   var PRODUCTIF = 'Productif (déjà dans la production)', HORS = 'Hors masse salariale (loyer, frais…)';
   var CATS = ['Consultants en mission', 'Intercontrat', 'Consultants sans production', 'Commerce', 'Marketing', 'ADV', 'Recrutement et RH', 'Direction et support', 'Stagiaires et alternants', 'Licenciement', 'Absences longues', 'Maternité / paternité', 'À clarifier', 'Avantages salariés'];
+  // La même page sert trois rubriques : masse salariale, CDS (autres entités du groupe) et achats hors affaire.
+  var VUE = document.body.dataset.vue || 'paie';
+  var PAGES = { paie: ['finance/masse-salariale.html', 'finance.paie'], cds: ['finance/cds.html', 'finance.cds'], achats: ['finance/achats-hors-affaire.html', 'finance.achats'] };
   var etat = { annee: new Date().getFullYear(), bulletins: [], vsa: [], forcees: {}, cat: '', filtre: '', tri: 'cout', sens: -1, lu: null, admin: false };
 
   async function tout(table, f) {
@@ -172,7 +175,7 @@
       '<label class="en-ligne">Afficher<select id="presta-vue"><option value="__a_classer"' + (filtre === '__a_classer' ? ' selected' : '') + '>À classer (' + aClasser.length + ')</option><option value=""' + (filtre === '' ? ' selected' : '') + '>Tous les fournisseurs (' + l.length + ')</option>' +
         ordre.filter(function (c) { return c; }).map(function (c) { return '<option' + (filtre === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
       '<p class="small muted" style="margin: 4px 0 8px">Factures d\'achat ' + etat.annee + ' rattachées à aucune affaire : ' + eur(tot) + ' chez ' + l.length + ' fournisseurs, dont ' + eur(totAC) + ' encore à classer (' + aClasser.length + ' fournisseurs). ' +
-      'Choisissez « + Nouvelle catégorie… » dans une liste pour en créer une : elle s\'ajoute ensuite à toutes les listes. Classez chaque fournisseur, ou facture par facture avec « détail » quand il mélange plusieurs choses : une catégorie de la masse salariale (le coût s\'ajoute à la colonne « Prestataires »), « ' + esc(PRODUCTIF) + ' » s\'il produit sur des affaires (coût déjà dans VSA), ou « ' + esc(HORS) + ' ».</p>';
+      'Choisissez « + Nouvelle catégorie… » dans une liste pour en créer une : elle s\'ajoute ensuite à toutes les listes. Classez chaque fournisseur, ou facture par facture avec « détail » quand il mélange plusieurs choses : une catégorie de la masse salariale (le coût s\'ajoute à la colonne « Prestataires » de la page Masse salariale), « ' + esc(PRODUCTIF) + ' » s\'il produit sur des affaires (coût déjà dans VSA), ou « ' + esc(HORS) + ' ».</p>';
     html += '<div class="tableau"><table class="chiffres repartition"><thead><tr><th>Catégorie</th><th>Fournisseurs</th><th>Montant HT</th><th>Part</th></tr></thead><tbody>' +
       ordre.map(function (c) { var r = rep[c]; return '<tr' + (filtre === (c || '__a_classer') ? ' class="actif"' : '') + '><td><button type="button" class="lien" data-presta-vue="' + esc(c || '__a_classer') + '">' + esc(c || 'À classer') + '</button></td><td>' + Object.keys(r.f).length + '</td><td>' + eur(r.ht) + '</td><td>' + P.pct(r.ht, tot) + ' %</td></tr>'; }).join('') +
       '<tr class="total"><td>Total</td><td>' + l.length + '</td><td>' + eur(tot) + '</td><td>100 %</td></tr></tbody></table></div>';
@@ -237,6 +240,12 @@
 
   function afficher() {
     var html = '';
+    if (VUE !== 'paie') {
+      var y0 = window.scrollY;
+      html = VUE === 'cds' ? blocGroupe() : blocPresta();
+      $('contenu').innerHTML = html || '<div class="carte"><p class="muted">Rien à afficher pour ' + etat.annee + '.</p></div>';
+      window.scrollTo(0, y0); return;
+    }
     if (etat.admin) html += blocImport();
     if (!etat.bulletins.length) { $('contenu').innerHTML = html + '<div class="carte"><p class="muted">Aucun bulletin importé pour ' + etat.annee + '. Importez le PDF des bulletins de paie ci-dessus.</p></div>'; brancherImport(); return; }
     var sal = etat.salaries, tot = { brut: 0, charges: 0, cout: 0, ca: 0, coutMission: 0 };
@@ -272,8 +281,6 @@
         return '<tr><td><button type="button" class="lien" data-cat="' + esc(c) + '">' + esc(c) + '</button></td><td>' + l.length + '</td><td>' + eur(co) + '</td><td>' + P.pct(co, tot.cout) + ' %</td><td>' + (pr ? eur(pr) : '') + '</td><td><strong>' + eur(co + pr) + '</strong></td><td>' + (j ? n0(j) : '') + '</td><td>' + (ca ? eur(ca) : '') + '</td><td>' + (ca ? '<span class="' + (ca - co < 0 ? 'neg' : '') + '">' + eur(ca - co) + '</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
 
-    html += blocGroupe();
-    html += blocPresta();
 
     // Par salarié
     var f = etat.filtre.toLowerCase();
@@ -437,8 +444,8 @@
     var t = $('f-texte'); t.focus(); t.setSelectionRange(pos, pos);
   });
 
-  P.acces('finance/masse-salariale.html').then(function (a) {
-    if (!P.peutVoir('finance.paie')) { P.refus(); return; }
+  P.acces(PAGES[VUE][0]).then(function (a) {
+    if (!P.peutVoir(PAGES[VUE][1])) { P.refus(); return; }
     etat.admin = a.profil.role === 'admin' && !a.profil.simulation;
     var sel = $('annee'), an = new Date().getFullYear();
     for (var y = an; y >= 2024; y--) sel.insertAdjacentHTML('beforeend', '<option>' + y + '</option>');

@@ -159,3 +159,8 @@ table.chiffres td.num-factures { max-width: 240px; text-align: left; }
 
 .nouvelle-cat { display: inline-flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
 .nouvelle-cat input { font: inherit; font-size: .85rem; padding: .2rem .4rem; min-width: 12rem; }
+.alerte { color: #B45309; font-weight: 500; }
+table.resultat tr.total td { font-weight: 600; border-top: 1px solid var(--bord); }
+table.resultat tr.total.fort td { background: var(--fond); font-size: 15px; }
+table.resultat tr.taux td { padding-top: 0; border-top: 0; }
+table.resultat td:first-child { white-space: nowrap; }

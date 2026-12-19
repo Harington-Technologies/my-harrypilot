@@ -90,7 +90,11 @@
         { code: 'commerce.rfa', nom: 'RFA', href: 'commerce/rfa.html' }
       ] },
       { code: 'marketing', nom: 'Marketing', bientot: true }, { cle: 'finance', nom: 'Finance', sous: [
-        { code: 'finance.paie', nom: 'Masse salariale', href: 'finance/masse-salariale.html' }
+        { code: 'finance.resultat', nom: 'Résultat d\'exploitation', href: 'finance/resultat.html' },
+        { code: 'finance.paie', nom: 'Masse salariale', href: 'finance/masse-salariale.html' },
+        { code: 'finance.soustraitance', nom: 'Sous-traitants productifs', href: 'finance/sous-traitants.html' },
+        { code: 'finance.cds', nom: 'CDS', href: 'finance/cds.html' },
+        { code: 'finance.achats', nom: 'Achats hors affaire', href: 'finance/achats-hors-affaire.html' }
       ] }, { code: 'rh', nom: 'RH', bientot: true },
       { code: 'adv', nom: 'ADV', bientot: true }, { code: 'achats', nom: 'Achats', bientot: true }, { code: 'dt', nom: 'DT', bientot: true }
     ] },
