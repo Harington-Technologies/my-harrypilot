@@ -12,6 +12,8 @@
   // La même page sert trois rubriques : masse salariale, CDS (autres entités du groupe) et achats hors affaire.
   var VUE = document.body.dataset.vue || 'paie';
   var PAGES = { paie: ['finance/masse-salariale.html', 'finance.paie'], cds: ['finance/cds.html', 'finance.cds'], achats: ['finance/achats-hors-affaire.html', 'finance.achats'] };
+  // Catégories de la masse salariale ; celles créées à la main (loyers, véhicules…) servent au classement des achats.
+  var CATS_PAIE = CATS.slice();
   var etat = { annee: new Date().getFullYear(), bulletins: [], vsa: [], forcees: {}, cat: '', filtre: '', tri: 'cout', sens: -1, lu: null, admin: false };
 
   async function tout(table, f) {
@@ -280,7 +282,7 @@
     // Par catégorie
     html += '<div class="carte"><h2>Par catégorie</h2><p class="small muted" style="margin: 4px 0 0">Un salarié est « en mission » s\'il a des jours produits dans VSA cette année ; sinon sa catégorie vient de son emploi sur le bulletin.</p><div class="tableau"><table class="chiffres"><thead><tr><th>Catégorie</th><th>Salariés</th><th>Coût employeur</th><th>Part</th><th>Prestataires</th><th>Coût total</th><th>Jours produits</th><th>CA produit</th><th>CA − coût paie</th></tr></thead><tbody>' +
       CATS.map(function (c) {
-        var l = sal.filter(function (s) { return s.cat === c; }), pr = prestaCat(c); if (!l.length && !pr) return '';
+        var l = sal.filter(function (s) { return s.cat === c; }), pr = CATS_PAIE.indexOf(c) >= 0 ? prestaCat(c) : 0; if (!l.length && !pr) return '';
         var co = l.reduce(function (a, s) { return a + s.cout; }, 0), ca = l.reduce(function (a, s) { return a + s.ca; }, 0), j = l.reduce(function (a, s) { return a + s.jours; }, 0);
         return '<tr><td><button type="button" class="lien" data-cat="' + esc(c) + '">' + esc(c) + '</button></td><td>' + l.length + '</td><td>' + eur(co) + '</td><td>' + P.pct(co, tot.cout) + ' %</td><td>' + (pr ? eur(pr) : '') + '</td><td><strong>' + eur(co + pr) + '</strong></td><td>' + (j ? n0(j) : '') + '</td><td>' + (ca ? eur(ca) : '') + '</td><td>' + (ca ? '<span class="' + (ca - co < 0 ? 'neg' : '') + '">' + eur(ca - co) + '</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
