@@ -36,6 +36,9 @@
     var pl = await db.from('rfa_paliers').select('*').eq('annee', etat.annee).order('de');
     etat.paliers = {};
     (pl.data || []).forEach(function (x) { var k = cle(x.client); (etat.paliers[k] = etat.paliers[k] || []).push({ de: Number(x.de), taux: Number(x.taux) }); if (!noms[k]) { noms[k] = x.client; ca[k] = 0; } });
+    var am = await db.from('rfa_montants').select('*').eq('annee', etat.annee);
+    etat.arretes = {};
+    (am.data || []).forEach(function (x) { etat.arretes[cle(x.client)] = x; });
     etat.taux = {};
     (t.data || []).forEach(function (x) { var k = cle(x.client); etat.taux[k] = x; if (!noms[k]) { noms[k] = x.client; ca[k] = 0; } });
     etat.clients = Object.keys(noms).filter(function (k) { return etat.taux[k] || etat.paliers[k]; }).map(function (k) { return { k: k, nom: noms[k], ca: ca[k] || 0 }; })
@@ -46,7 +49,7 @@
   function afficher() {
     var f = etat.filtre.toLowerCase(), avec = etat.clients;
     var totCa = 0, totRfa = 0;
-    avec.forEach(function (c) { totCa += c.ca; totRfa += montant(c.k, c.ca); });
+    avec.forEach(function (c) { totCa += c.ca; totRfa += etat.arretes[c.k] ? Number(etat.arretes[c.k].montant) : montant(c.k, c.ca); });
     var html = '<div class="grille">' +
       '<div class="tuile"><span class="nom">Clients avec RFA</span><span class="valeur">' + avec.length + '</span><span class="cible">sur ' + etat.tous.length + ' clients produits en ' + etat.annee + '</span></div>' +
       '<div class="tuile"><span class="nom">CA concerné</span><span class="valeur">' + eur(totCa) + '</span><span class="cible">production de l\'année à date</span></div>' +
@@ -59,7 +62,9 @@
           ? '<button type="button" class="lien" data-bareme="' + esc(c.k) + '">Barème' + (premierEuro(c.k) ? ' dès le 1er € : ' : ' progressif : ') + pal.map(function (p) { return p.taux + ' %'; }).join(' → ') + '</button>'
           : '<input style="width: 90px" type="number" min="0" max="100" step="0.1" name="taux" value="' + (tx == null ? '' : tx) + '" aria-label="Taux RFA ' + esc(c.nom) + '"> <button type="button" class="lien" data-bareme="' + esc(c.k) + '">barème</button>';
         var ligne = '<tr data-client="' + esc(c.nom) + '"><td>' + esc(c.nom) + (etat.rattaches[c.k] ? '<span class="note">+ ' + etat.rattaches[c.k].map(function (r) { return esc(r.nom); }).join(', ') + ' (même contrat)</span>' : '') + '</td><td>' + eur(c.ca) + (etat.rattaches[c.k] ? '<span class="note">dont ' + etat.rattaches[c.k].map(function (r) { return eur(r.ca); }).join(' + ') + '</span>' : '') + '</td><td>' + cellTaux + '</td>' +
-          '<td>' + (m ? eur(m) + ' <span class="muted small">(' + (c.ca ? (m / c.ca * 100).toFixed(2).replace('.', ',') : '0') + ' %)</span>' : '—') + '</td>' +
+          '<td>' + (etat.arretes[c.k]
+            ? '<strong>' + eur(Number(etat.arretes[c.k].montant)) + '</strong> <span class="etiquette">arrêtée</span><span class="note">déduite du BP de ' + esc(etat.arretes[c.k].commercial || 'l\'agence') + ' ; au taux, à titre indicatif : ' + eur(m) + '</span>'
+            : (m ? eur(m) + ' <span class="muted small">(' + (c.ca ? (m / c.ca * 100).toFixed(2).replace('.', ',') : '0') + ' %)</span>' : '—')) + '</td>' +
           '<td><input style="width: 220px" name="commentaire" value="' + esc(x && x.commentaire || '') + '" placeholder="Palier, contrat…" aria-label="Commentaire ' + esc(c.nom) + '"></td>' +
           '<td>' + (x || (pal && pal.length) ? '<button type="button" class="lien" data-suppr="' + esc(c.k) + '">supprimer</button>' : '') + '</td></tr>';
         if (etat.ouvert === c.k) {
@@ -76,7 +81,7 @@
       '<label>Taux (%)<input name="taux" type="number" min="0" max="100" step="0.1" style="width: 90px" placeholder="ex. 2"></label><button class="bouton">Ajouter</button>' +
       '<button type="button" class="bouton secondaire" id="annuler-ajout">Annuler</button></form>' +
       '<p class="small muted">Laissez le taux vide pour saisir un barème par tranches.</p></div>' : '') +
-      '<p class="source">La RFA est calculée sur le CA produit cumulé de l\'année (mois du CRA), avec un taux unique ou un barème progressif par tranches. Chaque mois, le BP déduit de la marge la RFA due sur le cumul moins celle déjà comptée, répartie sur les affaires du client au prorata de leur CA, au nom du commercial de l\'affaire. Le nom du client doit être écrit comme dans VSA.</p>';
+      '<p class="source">La RFA est calculée sur le CA produit cumulé de l\'année (mois du CRA), avec un taux unique ou un barème progressif par tranches. Chaque mois, le BP déduit de la marge la RFA due sur le cumul moins celle déjà comptée, répartie sur les affaires du client au prorata de leur CA, au nom du commercial de l\'affaire. Le nom du client doit être écrit comme dans VSA. Quand la RFA de l\'année est arrêtée à un montant, c\'est ce montant qui est déduit du BP ; le calcul au taux reste affiché à titre indicatif.</p>';
     $('contenu').innerHTML = html;
     brancher();
   }
