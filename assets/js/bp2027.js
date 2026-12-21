@@ -119,10 +119,12 @@
         // Clôture prévue dans le BP : le lissage s'arrête au mois de fin.
         l.dateFin = s && s.date_fin ? s.date_fin : null;
         if (l.dateFin) l.fin = moisDans(l.dateFin, 12);
+        // Affaire arrêtée au 31/12 de l'année précédente : écartée du BP.
+        l.arretee = !!(l.dateFin && l.dateFin < ANNEE + '-01-01');
         l.proba = 100;
         l.nouvelle = !!l.nouvelle;
         l.cat = l.nouvelle ? 'nb' : 'emb';
-        l.inclus = l.nouvelle ? true : s ? !!s.inclus : l.inclusDefaut;
+        l.inclus = l.arretee ? false : l.nouvelle ? true : s ? !!s.inclus : l.inclusDefaut;
         l.saisie = !!s;
         // Prix de vente et coût par jour : ceux de VSA, sauf s'ils ont été mis à jour dans le BP.
         l.pvSrc = l.pv; l.cjSrc = l.cj;
@@ -409,9 +411,12 @@
   // Saisie en masse : un nombre de jours sur l'année pour chaque consultant embarqué d'un client (ou de toutes les lignes affichées).
   // Champ de prix d'une ligne embarquée : prérempli avec VSA ; si modifié, rappel du prix VSA et lien pour y revenir.
   function champCloture(a) {
-    var d = a.lignes[0] && a.lignes[0].dateFin;
+    var d = a.lignes[0] && a.lignes[0].dateFin, ka = esc(a.ref);
+    if (a.lignes.some(function (l) { return l.arretee; })) {
+      return '<span class="small cloture"><span class="etiquette alerte">arrêtée au 31/12/' + (ANNEE - 1) + '</span>' + (etat.peutEcrire ? ' <button type="button" class="lien" data-reprendre="' + ka + '">reprendre</button>' : '') + '</span>';
+    }
     if (!etat.peutEcrire && !d) return '';
-    return '<label class="small cloture">' + (d ? '<span class="etiquette alerte">clôture</span> ' : '') + 'Fin ' + ANNEE + ' <input type="date" class="mini" min="' + ANNEE + '-01-01" max="' + ANNEE + '-12-31" value="' + esc(d || '') + '" data-cloture="' + esc(a.ref) + '"' + (etat.peutEcrire ? '' : ' disabled') + ' aria-label="Date de clôture de ' + esc(a.ref) + '"></label>';
+    return (etat.peutEcrire ? '<button type="button" class="lien small" data-arreter="' + ka + '" title="Écarter toute l\'affaire du BP ' + ANNEE + '">Arrêter au 31/12/' + (ANNEE - 1) + '</button> ' : '') + '<label class="small cloture">' + (d ? '<span class="etiquette alerte">clôture</span> ' : '') + 'Fin ' + ANNEE + ' <input type="date" class="mini" min="' + ANNEE + '-01-01" max="' + ANNEE + '-12-31" value="' + esc(d || '') + '" data-cloture="' + esc(a.ref) + '"' + (etat.peutEcrire ? '' : ' disabled') + ' aria-label="Date de clôture de ' + esc(a.ref) + '"></label>';
   }
   function champPrix(q, k, l) {
     var v = q === 'pv' ? l.pv : l.cj, src = q === 'pv' ? l.pvSrc : l.cjSrc, nom = q === 'pv' ? 'PV' : 'Coût';
@@ -487,6 +492,24 @@
     });
     var parAffaire = function (ref) { return etat.lignes.filter(function (l) { return l.affaire === ref; }); };
     // Clôture d'une affaire : les jours de chaque consultant sont ramenés à la période restante, le lissage s'arrête au mois de fin.
+    // Arrêt au 31/12 de l'année précédente : toutes les lignes de l'affaire sont écartées du BP (et le restent aux prochains chargements).
+    document.querySelectorAll('[data-arreter]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var ls = parAffaire(b.dataset.arreter);
+        if (!ls.length) return;
+        ls.forEach(function (l) { l.joursAvantCloture = l.jours; l.dateFin = (ANNEE - 1) + '-12-31'; l.arretee = true; l.inclus = false; });
+        calculer(); afficher(); enregistrer(ls);
+      });
+    });
+    document.querySelectorAll('[data-reprendre]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var ls = parAffaire(b.dataset.reprendre);
+        ls.forEach(function (l) { l.dateFin = null; l.arretee = false; l.fin = l.signee ? etat.signees[l.affaire].fin : 12; l.inclus = l.inclusDefaut || l.nouvelle; if (l.joursAvantCloture != null) l.jours = l.joursAvantCloture; });
+        calculer(); afficher(); enregistrer(ls);
+      });
+    });
     document.querySelectorAll('[data-cloture]').forEach(function (inp) {
       inp.addEventListener('click', function (e) { e.stopPropagation(); });
       inp.addEventListener('change', function () {
