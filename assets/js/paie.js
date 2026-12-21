@@ -56,6 +56,7 @@
       etat.vsa = await tout('paie_production_vsa', function (q) { return q.eq('annee', etat.annee); });
       etat.corr = {};
       (await tout('paie_correspondances', function (q) { return q; })).forEach(function (c) { etat.corr[c.vsa_nom] = c.matricule; });
+      etat.intra = VUE === 'cds' ? await tout('finance_intragroupe_factures', function (q) { return q.eq('annee', etat.annee); }) : [];
       etat.achats = await tout('achats_hors_affaire', function (q) { return q.eq('annee', etat.annee); });
       etat.classes = {};
       (await tout('achats_classement', function (q) { return q; })).forEach(function (c) { etat.classes[c.fournisseur] = c.categorie; });
@@ -206,6 +207,28 @@
   function francaise(e) { return !e || /harington technologies/i.test(e); }
 
   // Consultants salariés d'une autre entité du groupe (Tunisie, Maroc…) : pas de bulletin France, coût VSA intragroupe.
+  // Factures d'achat des entités du groupe, triées par nature : les jours sont déjà dans le coût VSA ci-dessus.
+  var NAT_INTRA = { jours: 'Jours de consultants', frais: 'Frais de mission', astreintes: 'Astreintes', hors_affaire: 'Sans affaire' };
+  function blocIntra() {
+    var l = (etat.intra || []).filter(function (f) { return !f.exclu; });
+    if (!l.length) return '';
+    var ent = {}, tot = {};
+    l.forEach(function (f) { var e = ent[f.fournisseur] = ent[f.fournisseur] || {}; e[f.categorie] = (e[f.categorie] || 0) + (+f.montant_ht || 0); tot[f.categorie] = (tot[f.categorie] || 0) + (+f.montant_ht || 0); });
+    var cats = Object.keys(NAT_INTRA);
+    var vue = etat.intraVue || 'frais';
+    var detail = l.filter(function (f) { return vue === 'tous' || f.categorie === vue; }).sort(function (a, b) { return a.fournisseur < b.fournisseur ? -1 : a.fournisseur > b.fournisseur ? 1 : (a.date_facture || '') < (b.date_facture || '') ? -1 : 1; });
+    var somme = detail.reduce(function (a, f) { return a + (+f.montant_ht || 0); }, 0);
+    return '<div class="carte" id="intra"><h2>Factures des entités du groupe</h2>' +
+      '<p class="small muted" style="margin: 4px 0 0">Les factures « jours de consultants » paient les jours déjà comptés dans le coût VSA ci-dessus : elles ne s\'ajoutent pas. Les frais de mission et les astreintes ne sont pas dans la production VSA. Les factures sans affaire sont dans les achats hors affaire.</p>' +
+      '<div class="tableau"><table class="chiffres"><thead><tr><th>Entité</th>' + cats.map(function (c) { return '<th><button type="button" class="lien" data-intra-vue="' + c + '">' + NAT_INTRA[c] + '</button></th>'; }).join('') + '<th>Total</th></tr></thead><tbody>' +
+      Object.keys(ent).sort().map(function (k) { var e = ent[k], t = 0; return '<tr><td>' + esc(k) + '</td>' + cats.map(function (c) { t += e[c] || 0; return '<td>' + (e[c] ? eur(e[c]) : '') + '</td>'; }).join('') + '<td><strong>' + eur(t) + '</strong></td></tr>'; }).join('') +
+      '<tr class="total"><td>Total</td>' + cats.map(function (c) { return '<td>' + (tot[c] ? eur(tot[c]) : '') + '</td>'; }).join('') + '<td>' + eur(cats.reduce(function (a, c) { return a + (tot[c] || 0); }, 0)) + '</td></tr></tbody></table></div>' +
+      '<div class="ligne-titre"><h3>Détail : ' + (vue === 'tous' ? 'toutes les factures' : NAT_INTRA[vue].toLowerCase()) + ' (' + detail.length + ' factures, ' + eur(somme) + ')</h3><label class="en-ligne">Afficher<select id="intra-vue">' +
+      cats.concat(['tous']).map(function (c) { return '<option value="' + c + '"' + (c === vue ? ' selected' : '') + '>' + (NAT_INTRA[c] || 'Toutes') + '</option>'; }).join('') + '</select></label></div>' +
+      '<div class="tableau"><table class="chiffres"><thead><tr><th>Entité</th><th>Date</th><th>N°</th><th>Affaire · client</th><th>Libellé du volet</th><th>Montant HT</th></tr></thead><tbody>' +
+      detail.map(function (f) { return '<tr><td class="small">' + esc(f.fournisseur) + '</td><td class="small">' + esc(date(f.date_facture)) + '</td><td class="small">' + esc(f.numero || '') + '</td><td class="small">' + esc(f.affaire || '—') + (f.client ? '<br><span class="muted">' + esc(f.client) + '</span>' : '') + '</td><td class="small">' + esc(f.volet || f.affectation || '') + '</td><td>' + eur(f.montant_ht) + '</td></tr>'; }).join('') +
+      '</tbody></table></div></div>';
+  }
   function blocGroupe() {
     var liste = Object.keys(etat.autres).map(function (k) { return etat.autres[k]; }).filter(function (o) { return !francaise(o.entite); });
     if (!liste.length) return '';
@@ -248,7 +271,7 @@
     var html = '';
     if (VUE !== 'paie') {
       var y0 = window.scrollY;
-      html = VUE === 'cds' ? blocGroupe() : blocPresta();
+      html = VUE === 'cds' ? blocGroupe() + blocIntra() : blocPresta();
       $('contenu').innerHTML = html || '<div class="carte"><p class="muted">Rien à afficher pour ' + etat.annee + '.</p></div>';
       window.scrollTo(0, y0); return;
     }
@@ -366,6 +389,8 @@
       });
       return;
     }
+    var iv = e.target.closest('[data-intra-vue]');
+    if (iv) { etat.intraVue = iv.dataset.intraVue; var y3 = window.scrollY; afficher(); window.scrollTo(0, y3); return; }
     var pv = e.target.closest('[data-presta-vue]');
     if (pv) { etat.prestaVue = pv.dataset.prestaVue; var y2 = window.scrollY; afficher(); window.scrollTo(0, y2); return; }
     var fd = e.target.closest('[data-fourn-detail]');
@@ -411,6 +436,7 @@
     if (e.key === 'Escape') { e.preventDefault(); fermerSaisie(); }
   });
   document.addEventListener('change', async function (e) {
+    if (e.target.id === 'intra-vue') { etat.intraVue = e.target.value; var yi = window.scrollY; afficher(); window.scrollTo(0, yi); return; }
     if (e.target.value === NOUVELLE) { ouvrirSaisie(e.target); return; }
     if (e.target.id === 'f-cat') { etat.cat = e.target.value; afficher(); return; }
     if (e.target.id === 'presta-vue') { etat.prestaVue = e.target.value; var yp = window.scrollY; afficher(); window.scrollTo(0, yp); return; }
