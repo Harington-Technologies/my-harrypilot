@@ -12,8 +12,9 @@
   var STRUCT = [
     { cle: 'ca_production', nom: 'CA production (régie et forfaits non suivis)', signe: 1, niv: 2 },
     { cle: 'ca_forfaits', nom: 'CA des forfaits (échéances)', signe: 1, niv: 2 },
+    { cle: 'ca_factures', nom: 'Frais et astreintes refacturés (factures de vente)', signe: 1, niv: 2 },
     { cle: 'rfa', nom: 'Remises de fin d\'année (RFA)', signe: -1, niv: 2 },
-    { total: 'ca', nom: 'Chiffre d\'affaires net', de: ['ca_production', 'ca_forfaits', 'rfa'] },
+    { total: 'ca', nom: 'Chiffre d\'affaires net', de: ['ca_production', 'ca_forfaits', 'ca_factures', 'rfa'] },
     { cle: 'st_production', nom: 'Sous-traitants productifs', signe: -1, niv: 2, lien: 'sous-traitants.html' },
     { cle: 'st_forfaits', nom: 'Achats des forfaits (échéances)', signe: -1, niv: 2 },
     { cle: 'achats_affaires', nom: 'Autres achats sur affaires', signe: -1, niv: 2 },
@@ -70,7 +71,7 @@
         if (s.taux) row += '<tr class="taux"><td class="small muted">en % du CA</td>' + cols.map(function (c) { return '<td class="small muted">' + pct(c[k], c.ca) + '</td>'; }).join('') + '<td class="small muted">' + pct(tot[k], tot.ca) + '</td><td></td></tr>';
         return row;
       }).join('') + '</tbody></table></div>' +
-      '<p class="small muted">Charges en négatif. CA et coûts directs : production VSA des affaires Harington (agences), hors flux intragroupe ; les forfaits suivis sont comptés à leurs échéances. Sous-traitants et CDS : coût d\'achat retenu dans VSA. Masse salariale : bulletins de paie importés. Achats hors affaire : factures fournisseurs sans affaire, hors fournisseurs classés « productifs » (déjà comptés dans la production). Ne comprend pas les impôts et taxes, amortissements, provisions ni produits et charges financiers.</p></div>';
+      '<p class="small muted">Charges en négatif. CA et coûts directs : production VSA des affaires Harington (agences), hors flux intragroupe ; les forfaits suivis sont comptés à leurs échéances ; les frais et astreintes refacturés viennent des factures de vente (import « Factures de vente »). Sous-traitants et CDS : coût d\'achat retenu dans VSA. Masse salariale : bulletins de paie importés. Achats hors affaire : factures fournisseurs sans affaire, hors fournisseurs classés « productifs » (déjà comptés dans la production). Ne comprend pas les impôts et taxes, amortissements, provisions ni produits et charges financiers.</p></div>';
     $('contenu').innerHTML = html;
   }
 

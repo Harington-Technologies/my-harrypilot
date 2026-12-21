@@ -273,6 +273,9 @@
         // Forfait validé : CA des échéances de facturation, coût des échéances d'achat (regroupés par fournisseur).
         var ech = a.lignes.filter(function (y) { return y.nature_ligne === 'forfait'; });
         if (ech.length) { var ce = somme(ech); tr += '<tr class="detail"><td>Échéances de facturation <span class="muted small">(' + ech.length + ')</span></td><td></td><td></td><td></td><td></td><td>' + eur(ce.ca) + '</td><td></td><td>' + eur(ce.marge) + '</td><td></td></tr>'; }
+        // Frais et astreintes refacturés au client (factures de vente : volets sans production en jours).
+        var fac = grouper(a.lignes.filter(function (y) { return y.nature_ligne === 'facture'; }), function (y) { return y.libelle; });
+        tr += Object.keys(fac).map(function (n) { var c = somme(fac[n]); return '<tr class="detail"><td>' + esc(n) + ' <span class="muted small">(factures de vente)</span></td><td></td><td></td><td></td><td></td><td>' + eur(c.ca) + '</td><td></td><td>' + eur(c.marge) + '</td><td></td></tr>'; }).join('');
         var echa = a.lignes.filter(function (y) { return y.nature_ligne === 'forfait_achat'; });
         if (echa.length) {
           var gf = grouper(echa, function (y) { return String(y.libelle || '').split(' — ')[0]; });

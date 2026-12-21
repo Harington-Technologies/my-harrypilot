@@ -44,6 +44,11 @@
       lire: lireAchats
     },
     {
+      cle: 'factures', titre: 'Factures de vente (BP)', table: 'vsa_factures_lignes', parAnnee: true,
+      aide: "Export VSA « Factures et avoirs » (InvbooksGrid), avec la colonne « Détails : lignes ». Chaque ligne de facture est classée : jours de consultants (déjà dans la production), frais refacturés, astreintes, autres échéances. Les frais et les astreintes facturés, absents de l'export de production, s'ajoutent au CA du BP et du résultat.",
+      lire: lireFactures
+    },
+    {
       cle: 'affaires', titre: 'Affaires', table: 'vsa_affaires', parAnnee: false,
       aide: "Export VSA « Liste des affaires » : commercial, client, état, objet et dates de chaque affaire. Sert à rattacher les affaires et leurs achats à un commercial ; le numéro (PRJHT26… = 2026) classe l'affaire en new business ou en embarqué.",
       lire: lireAffaires
@@ -211,6 +216,40 @@
     });
     return { lignes: out, annees: uniques(out.map(function (x) { return x.annee; })), famille: famille,
       avert: (famille === 'charges' ? 'Export des charges : ' : 'Export de la sous-traitance : ') + 'seules les factures de ce type sont remplacées.' + (sansAffaire ? ' ' + sansAffaire + ' charge(s) sans affaire.' : '') };
+  }
+
+  // Factures de vente : une ligne par facture, le détail des lignes est dans une seule cellule « # 1 # Ref(i): … | Total ligne: … ; # 2 # … ».
+  var RE_FRAIS = /frais|d[ée]placement|perdiem|per diem|visa|billet|h[ôo]tel|indemnit|kilom|transport|repas|achats? |mat[ée]riel|[ée]quipement/i;
+  var RE_ASTR = /astreinte|intervention|heures? sup|HNO|nuit|week-?end/i;
+  var RE_PREST = /prestation|assistance technique/i;
+  function lireFactures(lignes) {
+    var h = entetes(lignes), idx = function (re) { return h.findIndex(function (x) { return re.test(x); }); };
+    var c = { date: idx(/^date$/i), type: idx(/^type$/i), num: idx(/^(invoice\/credit note no\.?|n° facture\/avoir|facture\/avoir)/i), client: idx(/^(customer|client)$/i),
+      det: idx(/^(details|détails) ?: ?(lines|lignes)$/i), sec: idx(/^(details|détails) ?: ?(businesses|affaires) ?\+ ?(subject|objet) ?\+ ?(section|volet)$/i) };
+    if (c.num < 0 || c.det < 0 || c.date < 0) throw new Error("Colonnes « Date », « Invoice/Credit note no. » et « Details: lines » introuvables : ce n'est pas l'export Factures et avoirs avec le détail des lignes.");
+    var out = [], ecarts = 0;
+    lignes.slice(1).forEach(function (r) {
+      var num = texte(r[c.num]), d = dateIso(r[c.date]);
+      if (!num || !d) return;
+      var avoir = c.type >= 0 && /credit|avoir/i.test(texte(r[c.type]) || ''), signe = avoir ? -1 : 1;
+      var det = String(r[c.det] || ''), secs = c.sec >= 0 ? String(r[c.sec] || '') : '';
+      var parts = det.split(/(?:^|\s;\s)# (\d+) # /);
+      for (var i = 1; i < parts.length; i += 2) {
+        var t = parts[i + 1] || '';
+        var g = function (k) { var m = new RegExp(k + ':\\s*([\\s\\S]*?)(?:\\s\\|\\s|$)').exec(t); return m ? m[1].trim() : null; };
+        var tot = nombre(g('Total ligne'));
+        if (tot == null) continue;
+        var aff = g('Ref\\(i\\)'), collab = g('Collab'), descr = (g('Descr') || '').replace(/\s+/g, ' ');
+        var cat = RE_FRAIS.test(descr) && !RE_PREST.test(descr) ? 'frais' : RE_ASTR.test(descr) && !RE_PREST.test(descr) ? 'astreintes' : collab ? 'jours' : 'echeance';
+        var sec = null;
+        if (aff) { var ms = new RegExp(aff.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' : [^(]*\\(([^)]*)\\)').exec(secs); sec = ms ? ms[1] : null; }
+        out.push({ annee: +d.slice(0, 4), mois: +d.slice(5, 7), date_facture: d, numero: num, rang: +parts[i], avoir: avoir, client: texte(r[c.client]), affaire: aff || null,
+          collaborateur: collab ? collab.replace(/\s*\[Subcontracting\]/, ' (S/T)').slice(0, 80) : null, description: descr.slice(0, 200) || null, section: sec ? sec.slice(0, 200) : null, categorie: cat, montant_ht: signe * tot });
+      }
+    });
+    var parCat = {}; out.forEach(function (x) { parCat[x.categorie] = (parCat[x.categorie] || 0) + x.montant_ht; });
+    return { lignes: out, annees: uniques(out.map(function (x) { return x.annee; })),
+      avert: 'Frais refacturés ' + P.eur(parCat.frais || 0) + ' · astreintes ' + P.eur(parCat.astreintes || 0) + ' · autres échéances ' + P.eur(parCat.echeance || 0) + ' · jours ' + P.eur(parCat.jours || 0) + '.' };
   }
 
   // Liste des affaires : une ligne par affaire.
