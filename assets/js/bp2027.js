@@ -463,6 +463,29 @@
     lignes.forEach(function (l) { l.saisie = true; });
     if (st) st.textContent = 'Enregistré.';
   }
+  // Saisie dans un champ : la page n'est recalculée et la ligne enregistrée qu'à la sortie du champ (ou Entrée),
+  // pas à chaque clic sur les flèches. Redessiner la page pendant un clic sur les flèches faisait planter Safari.
+  function saisieDifferee(i, appliquer) {
+    var modifie = false;
+    i.addEventListener('input', function () { modifie = true; });
+    i.addEventListener('change', function () { modifie = true; });
+    i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); i.blur(); } });
+    i.addEventListener('blur', function () {
+      if (!modifie) return;
+      modifie = false;
+      var ls = appliquer();
+      setTimeout(function () {
+        var a = document.activeElement, sel = null;
+        if (a && a !== document.body && a.attributes) {
+          for (var x = 0; x < a.attributes.length; x++) { var at = a.attributes[x]; if (at.name.indexOf('data-') === 0) { sel = '[' + at.name + '="' + CSS.escape(at.value) + '"]'; break; } }
+          if (!sel && a.id) sel = '#' + CSS.escape(a.id);
+        }
+        afficher();
+        if (ls && ls.length) enregistrer(ls);
+        if (sel) { var n = document.querySelector(sel); if (n) n.focus(); }
+      }, 0);
+    });
+  }
   function trouver(k) { return etat.lignes.find(function (l) { return cleLigne(l) === k; }); }
 
   // ---------- Rémunération prévisionnelle d'un ingénieur d'affaires (modèle 2027) ----------
@@ -649,21 +672,20 @@
     });
     document.querySelectorAll('[data-com]').forEach(function (b) { b.addEventListener('click', function () { etat.com = b.dataset.com; $('com').value = etat.com; listeClients(); afficher(); window.scrollTo(0, 0); }); });
     document.querySelectorAll('[data-jours]').forEach(function (i) {
-      i.addEventListener('change', function () {
+      saisieDifferee(i, function () {
         var l = trouver(i.dataset.jours), v = Number(String(i.value).replace(',', '.'));
-        if (!l || isNaN(v) || v < 0) { i.value = l ? l.jours : JOURS_DEFAUT; return; }
-        l.jours = v; afficher(); enregistrer([l]);
-        var n = document.querySelector('[data-jours="' + CSS.escape(i.dataset.jours) + '"]'); if (n) n.focus();
+        if (!l || isNaN(v) || v < 0) return null;
+        l.jours = v; return [l];
       });
     });
     var num = function (v) { return Number(String(v).replace(',', '.')); };
     document.querySelectorAll('[data-pv],[data-cj]').forEach(function (i) {
-      i.addEventListener('change', function () {
+      saisieDifferee(i, function () {
         var k = i.dataset.pv || i.dataset.cj, l = trouver(k), v = num(i.value);
-        if (!l || isNaN(v) || v < 0) { afficher(); return; }
+        if (!l || isNaN(v) || v < 0) return null;
         if (i.dataset.pv) l.pv = v; else l.cj = v;
         if (!l.nouvelle && !l.signee) l.prixSaisis = Math.round(l.pv) !== Math.round(l.pvSrc) || Math.round(l.cj) !== Math.round(l.cjSrc);
-        afficher(); enregistrer([l]);
+        return [l];
       });
     });
     document.querySelectorAll('[data-plus]').forEach(function (b) {
