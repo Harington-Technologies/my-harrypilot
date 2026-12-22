@@ -510,7 +510,21 @@
           return '<tr><td>' + esc(x.l.client || '') + ' <span class="muted">· ' + esc(x.l.objet || '') + '</span>' + (x.nc ? ' <span class="etiquette ok">nouveau compte</span>' : '') + '</td><td>' + MOIS[(x.l.debut || 1) - 1] + '</td><td>' + eur(x.m) + '</td><td>' + (100 * x.tx).toFixed(1).replace('.', ',') + ' %</td><td>' + n0(x.l.jPrev) + '</td><td>' + eur(x.l.marge) + '</td><td>' + (x.nc ? '20' : '10') + ' × = ' + eur(x.prime) + '</td><td>' + (x.booster ? eur(x.booster) : '') + '</td></tr>';
         }).join('') + '</tbody></table></div></details>';
     }
-    html += '<p class="source">Modèle 2027 : 2 % de la marge embarquée ; pour chaque intervenant placé sur une nouvelle affaire, 10 fois sa marge journalière (20 fois chez un nouveau client, non facturé en ' + (ANNEE - 1) + '), acquise après un mois de prestation et un bon de commande d\'au moins 3 mois ; booster de 300 € au-delà de 25 % de taux de marge (sous-traitant ; 600 € au-delà de 40 % pour un salarié) ; 600 € par mois comptant au moins 3 démarrages. Sans avance. Chiffres prévisionnels, si le BP est réalisé.</p></div>';
+    var R = [
+      ['Commission sur l\'embarqué', '2 % de la marge brute réalisée sur les affaires embarquées (en cours au 31/12/' + (ANNEE - 1) + ' et listées au BP validé). Une affaire absente de l\'embarqué au BP ne peut pas y être ajoutée ensuite.'],
+      ['Prime nouvelle affaire', '10 fois la marge journalière de l\'intervenant (TJM − CJM − frais journaliers), une prime par intervenant placé.'],
+      ['Ouverture de compte', '20 fois la marge journalière (au lieu de 10) quand la nouvelle affaire est signée avec un nouveau client, sans facturation sur les 12 mois précédents. Les deux primes ne se cumulent pas.'],
+      ['Déclenchement', 'Prime acquise après un mois complet de prestation de l\'intervenant, sous un bon de commande client d\'au moins 3 mois. Elle reste acquise si la mission s\'arrête avant la fin du bon de commande, sauf annulation ou impayé.'],
+      ['Booster taux de marge', '300 € pour un sous-traitant à plus de 25 % de taux de marge ; 600 € pour un salarié ou une embauche à plus de 40 %. Mêmes conditions de déclenchement.'],
+      ['Prime de volume', '600 € pour chaque mois comptant au moins 3 démarrages d\'intervenants sur de nouvelles affaires.'],
+      ['Exclusions', 'Les renouvellements, prolongations et remplacements sur une affaire embarquée ne sont pas des nouvelles affaires. Les forfaits, CDC et CDS sont traités au cas par cas.'],
+      ['Versement', 'Commission calculée chaque mois sur la marge du mois précédent ; primes versées avec le salaire du mois suivant leur acquisition. Aucune avance sur variable. Pas de plafond.'],
+      ['Régularisations', 'Impayés, avoirs et annulations sont déduits de la marge ; une prime déjà versée est régularisée sur les primes suivantes.']
+    ];
+    html += '<details class="regles"><summary><strong>Règles de rémunération variable ' + ANNEE + '</strong> <span class="muted small">(ingénieur d\'affaires)</span></summary><table class="chiffres regles"><tbody>' +
+      R.map(function (x) { return '<tr><td><strong>' + x[0] + '</strong></td><td class="small">' + x[1] + '</td></tr>'; }).join('') +
+      '</tbody></table><p class="source">Le calcul ci-dessus est prévisionnel : il suppose le BP réalisé tel que saisi. Les boosters sont comptés au seuil sous-traitant (25 %). Seul l\'avenant signé fait foi.</p></details>';
+    html += '</div>';
     return html;
   }
 
