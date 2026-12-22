@@ -246,20 +246,20 @@
   // Lissage mensuel : chaque ligne est répartie au prorata des jours ouvrés, à partir de son mois de démarrage.
   function joursMois() { var jo = []; for (var m = 1; m <= 12; m++) jo.push(P.joursOuvres(ANNEE, m)); return jo; }
   function tableMois(perim) {
-    var jo = joursMois(), ca = [], mg = [], nb = [];
-    for (var m = 0; m < 12; m++) { ca.push(0); mg.push(0); nb.push(0); }
+    var jo = joursMois(), ca = [], mg = [], nb = [], jp = [];
+    for (var m = 0; m < 12; m++) { ca.push(0); mg.push(0); nb.push(0); jp.push(0); }
     perim.forEach(function (l) {
       if (!l.inclus) return;
       var d = Math.max(1, l.debut || 1), f = Math.min(12, l.fin || 12), tot = 0, m;
       for (m = d; m <= f; m++) tot += jo[m - 1];
-      for (m = d; m <= f; m++) { var p = tot ? jo[m - 1] / tot : 0; ca[m - 1] += l.ca * p; mg[m - 1] += l.marge * p; if (l.nouvelle) nb[m - 1] += l.marge * p; }
+      for (m = d; m <= f; m++) { var p = tot ? jo[m - 1] / tot : 0; ca[m - 1] += l.ca * p; mg[m - 1] += l.marge * p; jp[m - 1] += (Number(l.jPrev) || 0) * p; if (l.nouvelle) nb[m - 1] += l.marge * p; }
     });
     var somme = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
     var tete = '<tr><th></th>' + MOIS.map(function (m) { return '<th>' + m.slice(0, 4) + (m.length > 4 ? '.' : '') + '</th>'; }).join('') + '<th>Total</th></tr>';
     function ligne(nom, v) { return '<tr><td>' + nom + '</td>' + v.map(function (x) { return '<td>' + eur(x) + '</td>'; }).join('') + '<td><strong>' + eur(somme(v)) + '</strong></td></tr>'; }
     return '<div class="carte"><h2>Lissage mensuel ' + ANNEE + '</h2><div class="tableau"><table class="bp"><thead>' + tete + '</thead><tbody>' +
-      '<tr><td>Jours ouvrés</td>' + jo.map(function (j) { return '<td>' + j + '</td>'; }).join('') + '<td><strong>' + somme(jo) + '</strong></td></tr>' +
-      ligne('CA', ca) + ligne('Marge', mg) + ligne('dont marge embarqué', mg.map(function (v, i) { return v - nb[i]; })) + ligne('dont marge new business', nb) + '</tbody></table></div></div>';
+      '<tr><td>Jours prévus <span class="muted small">(saisis par consultant)</span></td>' + jp.map(function (j) { return '<td>' + n0(j) + '</td>'; }).join('') + '<td><strong>' + n0(somme(jp)) + '</strong></td></tr>' +
+      ligne('CA', ca) + ligne('Marge', mg) + ligne('dont marge embarqué', mg.map(function (v, i) { return v - nb[i]; })) + ligne('dont marge new business', nb) + '</tbody></table></div><p class="source">Les jours saisis par consultant sont répartis sur ses mois d\'activité (du démarrage à la fin) au prorata des jours ouvrés de chaque mois de ' + ANNEE + ' (décembre compté 15 jours).</p></div>';
   }
 
   // Mois d'une date dans l'année cible ; une date hors de l'année (ou absente) donne la valeur par défaut.
