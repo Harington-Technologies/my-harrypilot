@@ -319,7 +319,7 @@
     // New business : regroupé par commercial (commerciaux par marge décroissante, puis affaires par marge).
     if (nbSeul) {
       var mc = {}; aff.forEach(function (a) { mc[a.commercial] = (mc[a.commercial] || 0) + a.s.marge; });
-      aff.sort(function (a, b) { return a.commercial === b.commercial ? b.s.marge - a.s.marge : mc[b.commercial] - mc[a.commercial] || (a.commercial < b.commercial ? -1 : 1); });
+      aff.sort(function (a, b) { return a.commercial === b.commercial ? ((a.debut || 1) - (b.debut || 1) || b.s.marge - a.s.marge) : mc[b.commercial] - mc[a.commercial] || (a.commercial < b.commercial ? -1 : 1); });
     }
     var ro = etat.peutEcrire ? '' : ' disabled', precedent = null;
     var corps = aff.map(function (a) {
@@ -352,8 +352,8 @@
           (a.lignes.some(function (l) { return l.inclus && (!l.pv || !l.cj); }) ? ' · <span class="etiquette alerte">' + (a.lignes.some(function (l) { return l.inclus && !l.pv; }) ? 'PV et coût à saisir' : 'coût à saisir') + '</span>' : '') +
           (etat.peutEcrire ? ' · <button type="button" class="lien" data-plus="' + ka + '">+ consultant</button>' : '') + '</span></td>' +
           '<td colspan="3" class="col-cloture">' + champCloture(a) + '</td><td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td><td></td></tr>' :
-          '<tr class="affaire"><td>' + esc(a.client || 'Sans client') + ' <span class="muted">· ' + esc(a.objet || 'New business') + '</span>' +
-          '</td><td colspan="3" class="col-cloture"><label class="small cloture">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + ' aria-label="Mois de démarrage de ' + esc(a.objet || a.ref) + '">' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label></td>' +
+          '<tr class="affaire"><td><div class="nb-ligne"><span title="' + esc((a.client || '') + ' · ' + (a.objet || '')) + '">' + esc(a.client || 'Sans client') + ' <span class="muted">· ' + esc(a.objet || 'New business') + '</span></span>' +
+          '<label class="small cloture">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + ' aria-label="Mois de démarrage de ' + esc(a.objet || a.ref) + '">' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m.slice(0, 4) + (m.length > 4 ? '.' : '') + '</option>'; }).join('') + '</select></label></div></td><td></td><td></td><td></td>' +
 
           '<td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td>' +
           '<td>' + (etat.peutEcrire ? '<button type="button" class="lien" data-suppr="' + ka + '">Supprimer</button>' : '') + '</td></tr>');
