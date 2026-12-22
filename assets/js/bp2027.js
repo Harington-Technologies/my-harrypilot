@@ -259,7 +259,7 @@
     function ligne(nom, v) { return '<tr><td>' + nom + '</td>' + v.map(function (x) { return '<td>' + eur(x) + '</td>'; }).join('') + '<td><strong>' + eur(somme(v)) + '</strong></td></tr>'; }
     return '<div class="carte"><h2>Lissage mensuel ' + ANNEE + '</h2><div class="tableau"><table class="bp"><thead>' + tete + '</thead><tbody>' +
       '<tr><td>Jours ouvrés</td>' + jo.map(function (j) { return '<td>' + j + '</td>'; }).join('') + '<td><strong>' + somme(jo) + '</strong></td></tr>' +
-      ligne('CA', ca) + ligne('Marge', mg) + ligne('dont new business', nb) + '</tbody></table></div></div>';
+      ligne('CA', ca) + ligne('Marge', mg) + ligne('dont marge embarqué', mg.map(function (v, i) { return v - nb[i]; })) + ligne('dont marge new business', nb) + '</tbody></table></div></div>';
   }
 
   // Mois d'une date dans l'année cible ; une date hors de l'année (ou absente) donne la valeur par défaut.
