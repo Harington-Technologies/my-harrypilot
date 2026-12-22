@@ -143,6 +143,7 @@
         if (etat.rfa[k]) return;
         etat.rfa[k] = { mode: c.mode, taux: c.taux, annee: c.annee, paliers: (rp.data || []).filter(function (p) { return p.client === c.client && p.annee === c.annee; }).map(function (p) { return { de: Number(p.de), taux: Number(p.taux) }; }).sort(function (a, b) { return a.de - b.de; }) };
       });
+      await chargerValidations();
     } catch (e) {
       $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(e)) + '</div>';
       return;
@@ -214,6 +215,7 @@
       tuile('dont new business', eur(s.margeNb), 'marge · CA ' + eur(s.caNb)) +
       tuile('Affaires', n0(nbAff), n0(nbCol) + ' collaborateurs · ' + n0(perim.length - incl.length) + ' lignes écartées') +
       '</div>';
+    html += blocValidation();
     if (!etat.com) html += tableCommerciaux(perim);
     html += tableMois(perim);
     html += formulaireNb();
@@ -457,7 +459,111 @@
   }
   function trouver(k) { return etat.lignes.find(function (l) { return cleLigne(l) === k; }); }
 
+  // ---------- Validation du BP : commercial → responsable d'agence → directeur commercial → validation finale (avenants) ----------
+  async function chargerValidations() {
+    var rv = await db.from('bp_validations').select('id, niveau, cible, valide_par, valide_par_nom, pour_le_compte, valide_le, totaux, commentaire').eq('annee', ANNEE).eq('actif', true);
+    etat.valid = rv.error ? [] : (rv.data || []);
+    var rh = await db.from('bp_validations').select('niveau, cible, annule_le, motif_annulation').eq('annee', ANNEE).eq('actif', false).order('annule_le', { ascending: false }).limit(5);
+    etat.validAnnulees = rh.error ? [] : (rh.data || []).filter(function (x) { return /modifi/i.test(x.motif_annulation || ''); });
+  }
+  function validation(niveau, cible) { var c = String(cible || '').toUpperCase(); return (etat.valid || []).find(function (v) { return v.niveau === niveau && String(v.cible).toUpperCase() === c; }); }
+  function lissage(lignes) {
+    var jo = joursMois(), ca = [], mg = [], nb = [], jp = [], m;
+    for (m = 0; m < 12; m++) { ca.push(0); mg.push(0); nb.push(0); jp.push(0); }
+    lignes.forEach(function (l) {
+      if (!l.inclus) return;
+      var d = Math.max(1, l.debut || 1), f = Math.min(12, l.fin || 12), tot = 0;
+      for (m = d; m <= f; m++) tot += jo[m - 1];
+      for (m = d; m <= f; m++) { var p = tot ? jo[m - 1] / tot : 0; ca[m - 1] += l.ca * p; mg[m - 1] += l.marge * p; jp[m - 1] += (Number(l.jPrev) || 0) * p; if (l.nouvelle) nb[m - 1] += l.marge * p; }
+    });
+    var r = function (a) { return a.map(function (x) { return Math.round(x); }); };
+    return { jours: r(jp), ca: r(ca), marge: r(mg), marge_nb: r(nb) };
+  }
+  function totaux(lignes) { var s = somme(lignes); return { ca: Math.round(s.ca), cout: Math.round(s.cout), rfa: Math.round(s.rfa), marge: Math.round(s.marge), marge_nb: Math.round(s.margeNb), marge_emb: Math.round(s.marge - s.margeNb), ca_nb: Math.round(s.caNb), jours: Math.round(s.jours * 2) / 2 }; }
+  function detail(lignes) {
+    return { lignes: lignes.filter(function (l) { return l.inclus; }).map(function (l) { return { affaire: l.nouvelle ? null : l.affaire, client: l.client, objet: l.objet || null, collaborateur: l.collaborateur, nouvelle: !!l.nouvelle, debut: l.debut || 1, fin: l.fin || 12, jours: Number(l.jPrev) || 0, pv_j: Math.round(l.pv), cout_j: Math.round(l.cj), ca: Math.round(l.ca), rfa: Math.round(l.rfa || 0), marge: Math.round(l.marge) }; }), mensuel: lissage(lignes) };
+  }
+  // Commerciaux du BP (lignes incluses), rangés par agence.
+  function structureValidation() {
+    var g = grouper(etat.lignes.filter(function (l) { return l.inclus; }), function (l) { return l.cle; });
+    var coms = Object.keys(g).map(function (k) { return { cle: k, nom: g[k][0].commercial || 'Sans commercial', agence: g[k][0].agence || null, lignes: g[k] }; }).sort(function (a, b) { return a.nom < b.nom ? -1 : 1; });
+    var ag = etat.agences.filter(function (a) { return coms.some(function (c) { return c.agence === a.code; }); });
+    return { coms: coms, agences: ag, sansAgence: coms.filter(function (c) { return !c.agence; }) };
+  }
+  function moi() { var p = P.portee(); return { role: p.role, admin: p.admin, agence: p.agence, nom: p.commercial }; }
+  function estMoi(nom) { var m = moi(), j = jetons(m.nom); return j.length > 0 && j.every(function (t) { return jetons(nom).indexOf(t) >= 0; }); }
+  function badge(v) {
+    if (!v) return '<span class="etiquette">à valider</span>';
+    return '<span class="etiquette ok">validé</span> <span class="small muted">' + new Date(v.valide_le).toLocaleDateString('fr-FR') + ' · ' + esc(v.valide_par_nom || '') + (v.pour_le_compte ? ' (pour le compte)' : '') + '</span>';
+  }
+  function boutonAnnuler(v) {
+    var m = moi(), uid = etat.uid;
+    if (!v || !(m.admin || m.role === 'directeur' || v.valide_par === uid || (m.role === 'responsable_agence' && v.niveau === 'commercial'))) return '';
+    return ' <button type="button" class="lien small" data-annuler-valid="' + v.id + '" data-cible="' + esc(v.cible) + '">annuler</button>';
+  }
+  function blocValidation() {
+    if (!etat.peutEcrire && !(etat.valid || []).length) return '';
+    var st = structureValidation(), m = moi();
+    var nbCom = st.coms.filter(function (c) { return validation('commercial', c.nom); }).length;
+    var nbAg = st.agences.filter(function (a) { return validation('agence', a.code); }).length;
+    var vDir = validation('direction', 'TOUS'), vFin = validation('final', 'TOUS');
+    var etape = function (n, nom, fait, total) { return '<span class="etape' + (fait ? ' faite' : '') + '"><strong>' + n + '</strong> ' + nom + (total != null ? ' <span class="muted small">' + total + '</span>' : '') + '</span>'; };
+    var html = '<details class="carte validation"' + (etat.validOuvert ? ' open' : '') + ' id="bloc-validation"><summary><h2 style="display: inline">Validation du BP ' + ANNEE + '</h2> ' +
+      '<span class="etapes">' + etape(1, 'Commerciaux', nbCom === st.coms.length && st.coms.length, nbCom + '/' + st.coms.length) + ' → ' + etape(2, 'Responsables d\'agence', nbAg === st.agences.length && st.agences.length, nbAg + '/' + st.agences.length) + ' → ' + etape(3, 'Directeur commercial', !!vDir) + ' → ' + etape(4, 'Validation finale et avenants', !!vFin) + '</span></summary>';
+    if ((etat.validAnnulees || []).length) html += '<p class="small alerte">Validation retirée récemment : ' + esc(etat.validAnnulees[0].motif_annulation) + '. Le BP doit être revalidé.</p>';
+    html += '<div class="tableau"><table class="chiffres"><thead><tr><th>Agence · commercial</th><th>Jours</th><th>CA</th><th>Marge embarqué</th><th>Marge new business</th><th>Marge</th><th>Validation</th><th></th></tr></thead><tbody>';
+    var ligneCom = function (c) {
+      var t = totaux(c.lignes), v = validation('commercial', c.nom);
+      var peut = !v && etat.peutEcrire && (m.admin || m.role === 'directeur' || estMoi(c.nom) || (m.role === 'responsable_agence' && c.agence === m.agence));
+      var ecart = v && v.totaux && Math.abs((v.totaux.marge || 0) - t.marge) > 1 ? ' <span class="etiquette alerte">chiffres modifiés depuis</span>' : '';
+      return '<tr><td style="padding-left: 24px">' + esc(c.nom) + '</td><td>' + n0(t.jours) + '</td><td>' + eur(t.ca) + '</td><td>' + eur(t.marge_emb) + '</td><td>' + eur(t.marge_nb) + '</td><td><strong>' + eur(t.marge) + '</strong></td><td>' + badge(v) + ecart + '</td><td>' +
+        (peut ? '<button type="button" class="bouton petit" data-valider="commercial" data-cible="' + esc(c.nom) + '">' + (estMoi(c.nom) ? 'Valider mon BP' : 'Valider pour le compte') + '</button>' : boutonAnnuler(v)) + '</td></tr>';
+    };
+    st.agences.forEach(function (a) {
+      var cs = st.coms.filter(function (c) { return c.agence === a.code; }), t = totaux([].concat.apply([], cs.map(function (c) { return c.lignes; }))), v = validation('agence', a.code);
+      var manque = cs.filter(function (c) { return !validation('commercial', c.nom); }).length;
+      var peut = !v && etat.peutEcrire && (m.admin || m.role === 'directeur' || (m.role === 'responsable_agence' && m.agence === a.code));
+      html += '<tr class="groupe"><td>' + esc(a.nom) + (a.directeur ? ' <span class="muted small">· ' + esc(a.directeur) + '</span>' : '') + '</td><td>' + n0(t.jours) + '</td><td>' + eur(t.ca) + '</td><td>' + eur(t.marge_emb) + '</td><td>' + eur(t.marge_nb) + '</td><td><strong>' + eur(t.marge) + '</strong></td><td>' + badge(v) + '</td><td>' +
+        (peut ? (manque ? '<span class="small muted">' + manque + ' BP commercial à valider</span>' : '<button type="button" class="bouton petit" data-valider="agence" data-cible="' + esc(a.code) + '">Valider l\'agence</button>') : boutonAnnuler(v)) + '</td></tr>';
+      html += cs.map(ligneCom).join('');
+    });
+    if (st.sansAgence.length) html += '<tr class="groupe"><td>Sans agence <span class="muted small">à rattacher à une agence avant la validation du directeur</span></td><td colspan="7"></td></tr>' + st.sansAgence.map(ligneCom).join('');
+    var tt = totaux(st.coms.reduce(function (a, c) { return a.concat(c.lignes); }, []));
+    var agManque = st.agences.filter(function (a) { return !validation('agence', a.code); }).length;
+    var peutDir = !vDir && etat.peutEcrire && (m.admin || m.role === 'directeur');
+    html += '<tr class="total"><td>Directeur commercial — tout le BP</td><td>' + n0(tt.jours) + '</td><td>' + eur(tt.ca) + '</td><td>' + eur(tt.marge_emb) + '</td><td>' + eur(tt.marge_nb) + '</td><td>' + eur(tt.marge) + '</td><td>' + badge(vDir) + '</td><td>' +
+      (peutDir ? (agManque || st.sansAgence.length ? '<span class="small muted">' + (agManque ? agManque + ' agence(s) à valider' : 'commerciaux sans agence') + '</span>' : '<button type="button" class="bouton petit" data-valider="direction" data-cible="TOUS">Valider tout le BP</button>') : boutonAnnuler(vDir)) + '</td></tr>';
+    html += '<tr class="total"><td>Validation finale (direction générale)</td><td colspan="5" class="small muted">' + (vFin ? 'Avenants à générer dès que les modèles seront en place.' : 'Déclenche la génération des avenants (ingénieur d\'affaires, responsable d\'agence, directeur commercial).') + '</td><td>' + badge(vFin) + '</td><td>' +
+      (!vFin && m.admin && etat.peutEcrire ? (vDir ? '<button type="button" class="bouton petit" data-valider="final" data-cible="TOUS">Valider et générer</button>' : '<span class="small muted">en attente du directeur</span>') : boutonAnnuler(vFin)) + '</td></tr>';
+    html += '</tbody></table></div><p class="source">Chaque niveau valide les chiffres affichés à ce moment-là ; ils sont enregistrés avec la validation. Toute modification du BP d\'un commercial après coup retire sa validation, celle de son agence et celles du directeur et de la direction : il faut revalider.</p></details>';
+    return html;
+  }
+  async function validerNiveau(niveau, cible) {
+    var st = structureValidation(), lignes, requis = [], libelle;
+    if (niveau === 'commercial') { var c = st.coms.find(function (x) { return x.nom === cible; }); lignes = c ? c.lignes : []; libelle = 'le BP ' + ANNEE + ' de ' + cible; }
+    else if (niveau === 'agence') { var cs = st.coms.filter(function (x) { return x.agence === cible; }); lignes = [].concat.apply([], cs.map(function (x) { return x.lignes; })); requis = cs.map(function (x) { return x.nom; }); libelle = 'le BP ' + ANNEE + ' de l\'agence ' + cible; }
+    else if (niveau === 'direction') { lignes = st.coms.reduce(function (a, x) { return a.concat(x.lignes); }, []); requis = st.agences.map(function (a) { return a.code; }); libelle = 'tout le BP ' + ANNEE; }
+    else { lignes = st.coms.reduce(function (a, x) { return a.concat(x.lignes); }, []); requis = ['TOUS']; libelle = 'définitivement le BP ' + ANNEE + ' (génération des avenants)'; }
+    var t = totaux(lignes);
+    if (!window.confirm('Valider ' + libelle + ' ?\n\nCA ' + eur(t.ca) + ' · marge ' + eur(t.marge) + ' (embarqué ' + eur(t.marge_emb) + ', new business ' + eur(t.marge_nb) + ')')) return;
+    var r = await db.rpc('valider_bp', { p_annee: ANNEE, p_niveau: niveau, p_cible: cible, p_requis: requis, p_totaux: t, p_detail: niveau === 'commercial' || niveau === 'agence' ? detail(lignes) : { mensuel: lissage(lignes) }, p_commentaire: null });
+    if (r.error) { window.alert('Validation refusée : ' + P.errText(r.error)); return; }
+    etat.validOuvert = true;
+    await chargerValidations(); afficher();
+  }
+
   function brancher() {
+    document.querySelectorAll('[data-valider]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); validerNiveau(b.dataset.valider, b.dataset.cible); }); });
+    document.querySelectorAll('[data-annuler-valid]').forEach(function (b) {
+      b.addEventListener('click', async function (e) {
+        e.preventDefault();
+        if (!window.confirm('Annuler cette validation ? Les validations des niveaux au-dessus tombent aussi.')) return;
+        var r = await db.rpc('annuler_validation_bp', { p_id: Number(b.dataset.annulerValid), p_motif: 'annulée (' + b.dataset.cible + ')' });
+        if (r.error) { window.alert(P.errText(r.error)); return; }
+        etat.validOuvert = true; await chargerValidations(); afficher();
+      });
+    });
+    var bv = $('bloc-validation'); if (bv) bv.addEventListener('toggle', function () { etat.validOuvert = bv.open; });
     document.querySelectorAll('[data-aff]').forEach(function (b) {
       b.addEventListener('click', function () { var k = b.dataset.aff; etat.ouvertes[k] = !etat.ouvertes[k]; afficher(); var n = document.querySelector('[data-aff="' + CSS.escape(k) + '"]'); if (n) n.focus(); });
     });
@@ -620,6 +726,7 @@
     // En simulation, la saisie reste possible sur le périmètre simulé (la base le contrôle) ; elle est enregistrée au nom de l'admin.
     // L'invité Commerce consulte sans rien saisir (la base refuse aussi ses écritures).
     etat.peutEcrire = !(acc && acc.profil && acc.profil.role === 'invite_commerce');
+    try { var us = await db.auth.getUser(); etat.uid = us.data && us.data.user ? us.data.user.id : null; } catch (e) { etat.uid = null; }
     $('agence').addEventListener('change', function () { etat.agence = $('agence').value; etat.com = ''; listeCommerciaux(); afficher(); });
     $('com').addEventListener('change', function () { etat.com = $('com').value; listeClients(); afficher(); });
     $('client').addEventListener('change', function () { etat.client = $('client').value; afficher(); });

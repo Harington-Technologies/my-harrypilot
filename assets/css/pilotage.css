@@ -165,3 +165,9 @@ table.resultat tr.total.fort td { background: var(--fond); font-size: 15px; }
 table.resultat tr.taux td { padding-top: 0; border-top: 0; }
 table.resultat td:first-child { white-space: nowrap; }
 table.repartition tr.ecarte td { color: var(--texte-2); border-top: 1px dashed var(--bord); }
+.validation summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.validation .etapes { font-size: 13px; color: var(--texte-2); }
+.validation .etape { white-space: nowrap; }
+.validation .etape.faite { color: #15803D; font-weight: 600; }
+.etiquette.ok { background: #DCFCE7; color: #166534; }
+.bouton.petit { padding: 4px 10px; font-size: 13px; }
