@@ -57,6 +57,8 @@
       var rmx = await db.from('bp_lignes').select('mois').eq('annee', SOURCE).eq('nature_ligne', 'collaborateur').order('mois', { ascending: false }).limit(1);
       if (rmx.error) throw rmx.error;
       var mx = rmx.data && rmx.data[0] ? rmx.data[0].mois : null;
+      // Commercial sans affaire en production (nouveau, portefeuille vide) : le dernier mois importé vient de toute la production.
+      if (!mx) { var rdm = await db.rpc('dernier_mois_production', { p_annee: SOURCE }); if (!rdm.error && rdm.data) mx = Number(rdm.data); }
       etat.moisSource = mx;
       if (!mx) { $('contenu').innerHTML = '<div class="carte"><p class="vide">Aucune production ' + SOURCE + ' importée : le BP ' + ANNEE + ' part des affaires en cours. Importez la production mensuelle de VSA.</p><a class="bouton" href="../imports/index.html">Aller aux imports</a></div>'; return; }
 
