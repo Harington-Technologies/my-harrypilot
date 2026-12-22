@@ -356,7 +356,7 @@
           '<label class="small cloture">Démarrage <select class="mini" data-debut="' + ka + '"' + ro + ' aria-label="Mois de démarrage de ' + esc(a.objet || a.ref) + '">' + MOIS.map(function (m, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === a.debut ? ' selected' : '') + '>' + m.slice(0, 4) + (m.length > 4 ? '.' : '') + '</option>'; }).join('') + '</select></label></div></td><td></td><td></td><td></td>' +
 
           '<td>' + n0(s.jours) + '</td><td>' + eur(s.ca) + '</td><td>' + eur(s.marge) + '</td><td>' + tx(s.marge, s.ca) + '</td>' +
-          '<td>' + (etat.peutEcrire ? '<button type="button" class="lien" data-suppr="' + ka + '">Supprimer</button>' : '') + '</td></tr>');
+          '<td>' + (etat.peutEcrire ? '<button type="button" class="poubelle" data-suppr="' + ka + '" title="Supprimer cette affaire" aria-label="Supprimer ' + esc(a.objet || 'cette affaire') + '"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>' : '') + '</td></tr>');
         trn += a.lignes.sort(function (x, y) { return x.collaborateur < y.collaborateur ? -1 : 1; }).map(function (l) {
           var k = esc(cleLigne(l));
           return '<tr class="collab' + (l.inclus ? '' : ' ecartee') + '"><td style="padding-left: 32px">' + esc(l.collaborateur) + '</td>' +
