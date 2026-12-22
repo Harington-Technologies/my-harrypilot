@@ -144,6 +144,10 @@
         etat.rfa[k] = { mode: c.mode, taux: c.taux, annee: c.annee, paliers: (rp.data || []).filter(function (p) { return p.client === c.client && p.annee === c.annee; }).map(function (p) { return { de: Number(p.de), taux: Number(p.taux) }; }).sort(function (a, b) { return a.de - b.de; }) };
       });
       await chargerValidations();
+      var rr = await db.from('bp_remunerations').select('commercial, fixe').eq('annee', ANNEE);
+      etat.fixes = {}; (rr.data || []).forEach(function (x) { etat.fixes[cle(x.commercial)] = Number(x.fixe); });
+      var rk = await db.rpc('clients_connus', { p_annee_min: ANNEE - 1 });
+      etat.clientsConnus = (rk.data || []).map(function (c) { return jetons(typeof c === 'string' ? c : c.clients_connus); }).filter(function (j) { return j.length; });
     } catch (e) {
       $('contenu').innerHTML = '<div class="bandeau">' + esc(P.errText(e)) + '</div>';
       return;
@@ -218,6 +222,7 @@
     html += blocValidation();
     if (!etat.com) html += tableCommerciaux(perim);
     html += tableMois(perim);
+    if (etat.com) html += blocRemuneration();
     html += formulaireNb();
     html += tableAffaires(perim, true);
     html += tableAffaires(perim);
@@ -459,6 +464,56 @@
   }
   function trouver(k) { return etat.lignes.find(function (l) { return cleLigne(l) === k; }); }
 
+  // ---------- Rémunération prévisionnelle d'un ingénieur d'affaires (modèle 2027) ----------
+  // 2 % de la marge embarquée ; par intervenant en new business : 10 × la marge journalière (20 × pour un nouveau compte),
+  // booster 300 € au-delà de 25 % de taux de marge ; 600 € par mois comptant au moins 3 démarrages.
+  function nouveauCompte(client) {
+    var j = jetons(client); if (!j.length) return false;
+    return !(etat.clientsConnus || []).some(function (k) { return j.every(function (t) { return k.indexOf(t) >= 0; }) || (k.length && k.every(function (t) { return j.indexOf(t) >= 0; })); });
+  }
+  function calculRem(lignes) {
+    var emb = 0, nb = [], parMois = {};
+    lignes.forEach(function (l) {
+      if (!l.inclus) return;
+      if (!l.nouvelle) { emb += l.marge; return; }
+      if (!(Number(l.jPrev) > 0)) return;
+      var m = l.pv - l.cj, nc = nouveauCompte(l.client), tx = l.pv ? m / l.pv : 0;
+      nb.push({ l: l, m: m, nc: nc, tx: tx, prime: Math.max(0, m) * (nc ? 20 : 10), booster: tx > 0.25 ? 300 : 0 });
+      parMois[l.debut || 1] = (parMois[l.debut || 1] || 0) + 1;
+    });
+    var moisVolume = Object.keys(parMois).filter(function (k) { return parMois[k] >= 3; }).map(Number);
+    var r = { emb: emb, commission: 0.02 * Math.max(0, emb), nb: nb, primes: 0, boosters: 0, volume: 600 * moisVolume.length, moisVolume: moisVolume };
+    nb.forEach(function (x) { r.primes += x.prime; r.boosters += x.booster; });
+    r.variable = r.commission + r.primes + r.boosters + r.volume;
+    return r;
+  }
+  function blocRemuneration() {
+    var lignes = etat.lignes.filter(function (l) { return l.cle === etat.com; });
+    if (!lignes.length) return '';
+    var r = calculRem(lignes), fixe = etat.fixes ? etat.fixes[etat.com] : null, nom = lignes[0].commercial, admin = moi().admin && etat.peutEcrire;
+    var champFixe = admin ? '<input type="number" class="jours" id="rem-fixe" min="0" step="1000" value="' + (fixe != null ? fixe : '') + '" placeholder="à saisir" style="width: 110px" aria-label="Fixe annuel brut"> €' : (fixe != null ? eur(fixe) : '<span class="muted">non renseigné</span>');
+    var nbNc = r.nb.filter(function (x) { return x.nc; }).length;
+    var lig = function (a, b, c, cl) { return '<tr' + (cl ? ' class="' + cl + '"' : '') + '><td>' + a + '</td><td class="small">' + b + '</td><td>' + c + '</td></tr>'; };
+    var html = '<div class="carte"><h2>Rémunération prévisionnelle ' + ANNEE + ' — ' + esc(nom) + '</h2>' +
+      '<div class="tableau"><table class="chiffres"><thead><tr><th>Élément</th><th>Base de calcul</th><th>Montant brut</th></tr></thead><tbody>' +
+      lig('Rémunération fixe', 'Salaire annuel brut', champFixe) +
+      lig('Commission sur marge embarquée', '2 % × ' + eur(r.emb) + ' de marge embarquée prévue', eur(r.commission)) +
+      lig('Primes nouvelles affaires', (r.nb.length - nbNc) + ' intervenant' + (r.nb.length - nbNc > 1 ? 's' : '') + ' × 10 la marge journalière' + (nbNc ? ' et ' + nbNc + ' ouverture' + (nbNc > 1 ? 's' : '') + ' de compte × 20' : ''), eur(r.primes)) +
+      lig('Boosters taux de marge', r.nb.filter(function (x) { return x.booster; }).length + ' nouvelle(s) affaire(s) au-dessus de 25 % de marge', eur(r.boosters)) +
+      lig('Prime de volume mensuel', r.moisVolume.length ? r.moisVolume.map(function (m) { return MOIS[m - 1]; }).join(', ') + ' : 3 démarrages ou plus' : 'aucun mois à 3 démarrages', eur(r.volume)) +
+      lig('<strong>Rémunération variable prévisionnelle</strong>', eur(r.variable / 12) + ' par mois en moyenne', '<strong>' + eur(r.variable) + '</strong>', 'total') +
+      (fixe != null ? lig('<strong>Rémunération brute annuelle prévisionnelle</strong>', 'Fixe + variable, BP réalisé à 100 % · variable = ' + Math.round(100 * r.variable / (fixe + r.variable)) + ' % du total', '<strong>' + eur(fixe + r.variable) + '</strong>', 'total') : '') +
+      '</tbody></table></div>';
+    if (r.nb.length) {
+      html += '<details style="margin-top: 10px"><summary class="small">Détail des primes new business (' + r.nb.length + ' intervenants)</summary><div class="tableau"><table class="chiffres"><thead><tr><th>Client · poste</th><th>Démarrage</th><th>Marge / jour</th><th>Taux</th><th>Jours ' + ANNEE + '</th><th>Marge prévue</th><th>Prime</th><th>Booster</th></tr></thead><tbody>' +
+        r.nb.sort(function (a, b) { return (a.l.debut || 1) - (b.l.debut || 1); }).map(function (x) {
+          return '<tr><td>' + esc(x.l.client || '') + ' <span class="muted">· ' + esc(x.l.objet || '') + '</span>' + (x.nc ? ' <span class="etiquette ok">nouveau compte</span>' : '') + '</td><td>' + MOIS[(x.l.debut || 1) - 1] + '</td><td>' + eur(x.m) + '</td><td>' + (100 * x.tx).toFixed(1).replace('.', ',') + ' %</td><td>' + n0(x.l.jPrev) + '</td><td>' + eur(x.l.marge) + '</td><td>' + (x.nc ? '20' : '10') + ' × = ' + eur(x.prime) + '</td><td>' + (x.booster ? eur(x.booster) : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div></details>';
+    }
+    html += '<p class="source">Modèle 2027 : 2 % de la marge embarquée ; pour chaque intervenant placé sur une nouvelle affaire, 10 fois sa marge journalière (20 fois chez un nouveau client, non facturé en ' + (ANNEE - 1) + '), acquise après un mois de prestation et un bon de commande d\'au moins 3 mois ; booster de 300 € au-delà de 25 % de taux de marge (sous-traitant ; 600 € au-delà de 40 % pour un salarié) ; 600 € par mois comptant au moins 3 démarrages. Sans avance. Chiffres prévisionnels, si le BP est réalisé.</p></div>';
+    return html;
+  }
+
   // ---------- Validation du BP : commercial → responsable d'agence → directeur commercial → validation finale (avenants) ----------
   async function chargerValidations() {
     var rv = await db.from('bp_validations').select('id, niveau, cible, valide_par, valide_par_nom, pour_le_compte, valide_le, totaux, commentaire').eq('annee', ANNEE).eq('actif', true);
@@ -562,6 +617,14 @@
         if (r.error) { window.alert(P.errText(r.error)); return; }
         etat.validOuvert = true; await chargerValidations(); afficher();
       });
+    });
+    var rf = $('rem-fixe');
+    if (rf) rf.addEventListener('change', async function () {
+      var v = rf.value === '' ? null : Number(rf.value), nom = (etat.lignes.find(function (l) { return l.cle === etat.com; }) || {}).commercial;
+      if (!nom) return;
+      var r = await db.from('bp_remunerations').upsert({ annee: ANNEE, commercial: nom, fixe: v, maj_le: new Date().toISOString() }, { onConflict: 'annee,commercial' });
+      if (r.error) { window.alert(P.errText(r.error)); return; }
+      etat.fixes[etat.com] = v; afficher();
     });
     var bv = $('bloc-validation'); if (bv) bv.addEventListener('toggle', function () { etat.validOuvert = bv.open; });
     document.querySelectorAll('[data-aff]').forEach(function (b) {
