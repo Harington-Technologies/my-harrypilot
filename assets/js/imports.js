@@ -204,8 +204,8 @@
 
   // Factures de vente : une ligne par facture, le détail des lignes est dans une seule cellule « # 1 # Ref(i): … | Total ligne: … ; # 2 # … ».
   var RE_FRAIS = /frais|d[ée]placement|perdiem|per diem|visa|billet|h[ôo]tel|indemnit|kilom|transport|repas|achats? |mat[ée]riel|[ée]quipement/i;
-  var RE_ASTR = /astreinte|intervention|heures? sup|HNO|nuit|week-?end/i;
-  var RE_PREST = /prestation|assistance technique/i;
+  var RE_ASTR = /astreinte|intervention|heures? sup|\bHNO\b|\bnuits?\b|week-?end/i;
+  var RE_PREST = /prestation|assistance/i;
   function lireFactures(lignes) {
     var h = entetes(lignes), idx = function (re) { return h.findIndex(function (x) { return re.test(x); }); };
     var c = { date: idx(/^date$/i), type: idx(/^type$/i), num: idx(/^(invoice\/credit note no\.?|n° facture\/avoir|facture\/avoir)/i), client: idx(/^(customer|client)$/i),
