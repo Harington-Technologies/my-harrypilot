@@ -85,6 +85,8 @@
         { code: 'commerce.objectifs', nom: 'Objectifs et primes', href: 'commerce/objectifs.html' },
         { code: 'commerce.bp', nom: 'BP', href: 'commerce/bp.html' },
         { code: 'commerce.bp', nom: 'BP 2027', href: 'commerce/bp2027.html' },
+        { code: 'commerce.bp', nom: 'Validation des BP', href: 'commerce/bp2027-validation.html', niv2: true },
+        { code: 'commerce.bp', nom: 'Règles de rémunération', href: 'commerce/bp2027-regles.html', niv2: true },
         { code: 'commerce.bilan', nom: 'Bilan', href: 'commerce/bilan.html' },
         { code: 'commerce.agences', nom: 'Agences', href: 'commerce/agences.html' },
         { code: 'commerce.rfa', nom: 'RFA', href: 'commerce/rfa.html' }
@@ -118,7 +120,7 @@
       var ouvert = cle in ouvertes ? ouvertes[cle] : actif;
       return '<li class="groupe' + (actif ? ' actif' : '') + '"><button type="button" class="rubrique" aria-expanded="' + ouvert + '" data-cle="' + cle + '">' + esc(nom) +
         '<span class="chevron" aria-hidden="true"></span></button><ul' + (ouvert ? '' : ' hidden') + '>' +
-        sous.map(function (x) { return x.avenir ? '<li><span class="inactif">' + esc(x.nom) + ' <small>à venir</small></span></li>' : '<li><a href="' + racine + x.href + '"' + cur(x.href) + '>' + esc(x.nom) + '</a></li>'; }).join('') + '</ul></li>';
+        sous.map(function (x) { return x.avenir ? '<li><span class="inactif">' + esc(x.nom) + ' <small>à venir</small></span></li>' : '<li' + (x.niv2 ? ' class="niv2"' : '') + '><a href="' + racine + x.href + '"' + cur(x.href) + '>' + esc(x.nom) + '</a></li>'; }).join('') + '</ul></li>';
     };
     MENU.forEach(function (sec) {
       var bloc = '';

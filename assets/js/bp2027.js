@@ -217,7 +217,10 @@
     return '<div class="tuile"><span class="nom">' + esc(nom) + '</span><span class="valeur' + (classe ? ' ' + classe : '') + '">' + valeur + '</span><span class="cible">' + (sous || '') + '</span></div>';
   }
 
+  // Pages : BP 2027 (saisie), Validation des BP, Règles de rémunération (même chargement, affichage différent).
+  var VUE = document.body.dataset.vue || 'bp';
   function afficher() {
+    if (VUE === 'regles') { $('contenu').innerHTML = blocRegles(); return; }
     calculer();
     var perim = etat.lignes.filter(function (l) { return dansAgence(l) && (!etat.com || l.cle === etat.com) && (!etat.client || l.client === etat.client); });
     var s = somme(perim), incl = perim.filter(function (l) { return l.inclus; });
@@ -232,11 +235,10 @@
       tuile('dont new business', eur(s.margeNb), 'marge · CA ' + eur(s.caNb)) +
       tuile('Affaires', n0(nbAff), n0(nbCol) + ' collaborateurs · ' + n0(perim.length - incl.length) + ' lignes écartées') +
       '</div>';
-    html += blocValidation();
+    if (VUE === 'validation') { $('contenu').innerHTML = blocValidation() || '<div class="carte"><p class="vide">Aucune validation à afficher.</p></div>'; brancher(); return; }
     if (!etat.com) html += tableCommerciaux(perim);
     html += tableMois(perim);
     if (etat.com) html += blocRemuneration();
-    html += blocRegles();
     html += formulaireNb();
     html += tableAffaires(perim, true);
     html += tableAffaires(perim);
@@ -536,9 +538,9 @@
       ['Versement', 'Commission calculée chaque mois sur la marge du mois précédent ; primes versées avec le salaire du mois suivant leur acquisition. Aucune avance sur variable. Pas de plafond.'],
       ['Régularisations', 'Impayés, avoirs et annulations sont déduits de la marge ; une prime déjà versée est régularisée sur les primes suivantes.']
     ];
-    return '<details class="carte regles"' + (etat.com ? '' : ' open') + '><summary><strong>Règles de rémunération variable ' + ANNEE + '</strong> <span class="muted small">(ingénieur d\'affaires)</span></summary><table class="chiffres regles"><tbody>' +
+    return '<details class="carte regles" open><summary><strong>Règles de rémunération variable ' + ANNEE + '</strong> <span class="muted small">(ingénieur d\'affaires)</span></summary><table class="chiffres regles"><tbody>' +
       R.map(function (x) { return '<tr><td><strong>' + x[0] + '</strong></td><td class="small">' + x[1] + '</td></tr>'; }).join('') +
-      '</tbody></table><p class="source">Le calcul ci-dessus est prévisionnel : il suppose le BP réalisé tel que saisi. Les boosters sont comptés au seuil sous-traitant (25 %). Seul l\'avenant signé fait foi.' + (etat.com ? '' : ' Choisissez un commercial dans la liste « Commercial » pour voir sa rémunération prévisionnelle.') + '</p></details>';
+      '</tbody></table><p class="source">La rémunération prévisionnelle de chaque commercial est calculée dans le BP ' + ANNEE + ' (choisir un commercial) : elle suppose le BP réalisé tel que saisi, boosters comptés au seuil sous-traitant (25 %). Seul l\'avenant signé fait foi.</p></details>';
   }
   function blocRemuneration() {
     var lignes = etat.lignes.filter(function (l) { return l.cle === etat.com; });
@@ -616,7 +618,7 @@
     var nbAg = st.agences.filter(function (a) { return validation('agence', a.code); }).length;
     var vDir = validation('direction', 'TOUS'), vFin = validation('final', 'TOUS');
     var etape = function (n, nom, fait, total) { return '<span class="etape' + (fait ? ' faite' : '') + '"><strong>' + n + '</strong> ' + nom + (total != null ? ' <span class="muted small">' + total + '</span>' : '') + '</span>'; };
-    var html = '<details class="carte validation"' + (etat.validOuvert ? ' open' : '') + ' id="bloc-validation"><summary><h2 style="display: inline">Validation du BP ' + ANNEE + '</h2> ' +
+    var html = '<details class="carte validation"' + (etat.validOuvert || VUE === 'validation' ? ' open' : '') + ' id="bloc-validation"><summary><h2 style="display: inline">Validation du BP ' + ANNEE + '</h2> ' +
       '<span class="etapes">' + etape(1, 'Commerciaux', nbCom === st.coms.length && st.coms.length, nbCom + '/' + st.coms.length) + ' → ' + etape(2, 'Responsables d\'agence', nbAg === st.agences.length && st.agences.length, nbAg + '/' + st.agences.length) + ' → ' + etape(3, 'Directeur commercial', !!vDir) + ' → ' + etape(4, 'Validation finale et avenants', !!vFin) + '</span></summary>';
     if ((etat.validAnnulees || []).length) html += '<p class="small alerte">Validation retirée récemment : ' + esc(etat.validAnnulees[0].motif_annulation) + '. Le BP doit être revalidé.</p>';
     html += '<div class="tableau"><table class="chiffres"><thead><tr><th>Agence · commercial</th><th>Jours</th><th>CA</th><th>Marge embarqué</th><th>Marge new business</th><th>Marge</th><th>Validation</th><th></th></tr></thead><tbody>';
@@ -834,7 +836,7 @@
   }
 
   async function demarrer() {
-    var acc = await P.acces('commerce/bp2027.html');
+    var acc = await P.acces(location.pathname.split('/').slice(-2).join('/'));
     if (!P.peutVoir('commerce.bp')) { P.refus(); return; }
     // En simulation, la base refuse toute saisie : la page passe en lecture seule pour ne rien laisser croire enregistré.
     etat.simulation = acc && acc.profil && acc.profil.simulation || null;
@@ -845,6 +847,7 @@
     $('agence').addEventListener('change', function () { etat.agence = $('agence').value; etat.com = ''; listeCommerciaux(); afficher(); });
     $('com').addEventListener('change', function () { etat.com = $('com').value; listeClients(); afficher(); });
     $('client').addEventListener('change', function () { etat.client = $('client').value; afficher(); });
+    if (VUE === 'regles') { afficher(); return; }
     await charger();
   }
   demarrer().catch(function (e) { if (!/non connecté|non configuré|profil inactif|réservé/.test(e.message)) console.error(e); });
