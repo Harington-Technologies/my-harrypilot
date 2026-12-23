@@ -67,9 +67,12 @@
       var base = {};
       src.forEach(function (l) {
         var k = l.affaire + '|' + l.libelle, j = Number(l.jours) || 0, b = base[k];
+        // Jours facturés (CA > 0) suivis à part : un jour offert ou non facturé ne doit pas faire baisser le prix par jour.
+        var fac = (Number(l.ca) || 0) > 0;
         if (b && b.mois > l.mois) return;
-        if (b && b.mois === l.mois) { b.jSrc += j; b.caSrc += Number(l.ca) || 0; b.coutSrc += Number(l.cout) || 0; return; }
-        base[k] = { affaire: l.affaire, collaborateur: l.libelle, commercial: l.commercial, client: l.client, objet: l.objet, mode: l.type || 'REGIE', externe: l.externe, mois: l.mois, jSrc: j, caSrc: Number(l.ca) || 0, coutSrc: Number(l.cout) || 0 };
+        if (b && b.mois === l.mois) { b.jSrc += j; b.caSrc += Number(l.ca) || 0; b.coutSrc += Number(l.cout) || 0; if (fac) { b.jFac += j; b.caFac += Number(l.ca) || 0; b.coutFac += Number(l.cout) || 0; } return; }
+        base[k] = { affaire: l.affaire, collaborateur: l.libelle, commercial: l.commercial, client: l.client, objet: l.objet, mode: l.type || 'REGIE', externe: l.externe, mois: l.mois, jSrc: j, caSrc: Number(l.ca) || 0, coutSrc: Number(l.cout) || 0,
+          jFac: fac ? j : 0, caFac: fac ? Number(l.ca) || 0 : 0, coutFac: fac ? Number(l.cout) || 0 : 0 };
       });
 
       // Affaires signées dans VSA, en cours sur l'année cible et sans aucune production : reprises en embarqué avec PV et coût à saisir.
@@ -99,7 +102,8 @@
       });
       etat.lignes = Object.keys(base).map(function (k) {
         var l = base[k];
-        if (l.jSrc) { l.pv = l.caSrc / l.jSrc; l.cj = l.coutSrc / l.jSrc; }
+        if (l.jFac) { l.pv = l.caFac / l.jFac; l.cj = l.coutFac / l.jFac; }
+        else if (l.jSrc) { l.pv = l.caSrc / l.jSrc; l.cj = l.coutSrc / l.jSrc; }
         l.etatVsa = etats[l.affaire] || '';
         l.terminee = /TERMIN/i.test(l.etatVsa);
         l.horsDernierMois = l.mois != null && l.mois < mx;
