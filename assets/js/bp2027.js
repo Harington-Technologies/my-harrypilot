@@ -184,6 +184,17 @@
 
   function dansAgence(l) { return !etat.agence || (etat.agence === '-' ? !l.agence : l.agence === etat.agence); }
   function listes() {
+    // Commercial : un seul périmètre (le sien), pas de filtre agence ni commercial. Responsable d'agence : pas de filtre agence.
+    var po = P.portee();
+    if (!po.total) {
+      etat.agence = '';
+      $('agence').closest('label').hidden = true;
+      if (!po.agence) {
+        var cles = {}; etat.lignes.forEach(function (l) { if (l.cle) cles[l.cle] = 1; });
+        var ks = Object.keys(cles);
+        if (ks.length <= 1) { etat.com = ks[0] || ''; $('com').closest('label').hidden = true; }
+      }
+    }
     $('agence').innerHTML = '<option value="">' + (P.portee().total ? 'Toutes les agences' : 'Mon périmètre') + '</option>' + etat.agences.map(function (a) { return '<option value="' + esc(a.code) + '"' + (a.code === etat.agence ? ' selected' : '') + '>' + esc(a.nom) + '</option>'; }).join('') +
       (P.portee().total && etat.lignes.some(function (l) { return !l.agence; }) ? '<option value="-"' + (etat.agence === '-' ? ' selected' : '') + '>Sans agence</option>' : '');
     listeCommerciaux();
@@ -192,7 +203,7 @@
     var noms = {};
     etat.lignes.filter(dansAgence).forEach(function (l) { noms[l.cle] = l.commercial || 'Sans commercial'; });
     if (etat.com && !noms[etat.com]) etat.com = '';
-    $('com').innerHTML = '<option value="">' + (P.portee().total ? 'Tous les commerciaux' : 'Mon périmètre') + '</option>' + Object.keys(noms).sort().map(function (k) { return '<option value="' + esc(k) + '"' + (k === etat.com ? ' selected' : '') + '>' + esc(noms[k]) + '</option>'; }).join('');
+    $('com').innerHTML = '<option value="">' + (P.portee().total ? 'Tous les commerciaux' : P.portee().agence ? 'Toute l\'agence' : 'Mon périmètre') + '</option>' + Object.keys(noms).sort().map(function (k) { return '<option value="' + esc(k) + '"' + (k === etat.com ? ' selected' : '') + '>' + esc(noms[k]) + '</option>'; }).join('');
     listeClients();
   }
   function listeClients() {
