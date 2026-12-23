@@ -52,7 +52,7 @@
   async function charger() {
     $('contenu').innerHTML = '<p class="muted">Chargement…</p>';
     try {
-      etat.bulletins = await tout('paie_bulletins', function (q) { return q.eq('annee', etat.annee); });
+      etat.bulletins = await tout('paie_bulletins_vue', function (q) { return q.eq('annee', etat.annee); });
       etat.vsa = await tout('paie_production_vsa', function (q) { return q.eq('annee', etat.annee); });
       etat.corr = {};
       (await tout('paie_correspondances', function (q) { return q; })).forEach(function (c) { etat.corr[c.vsa_nom] = c.matricule; });
@@ -110,8 +110,10 @@
       if (!(k in cache)) {
         var jv = jetons(k);
         // Correspondance saisie par la direction (nom de jeune fille, nom d'usage…), sinon rapprochement automatique.
-        var forcee = etat.corr && etat.corr[k] ? sal.filter(function (s) { return s.matricule === etat.corr[k]; }) : null;
-        var cands = forcee && forcee.length ? forcee : jv.length ? sal.filter(function (s) { return memePersonne(jv, s, k); }) : [];
+        // Invité : noms masqués, le rapprochement vient de la base (matricule).
+        var mat = etat.corr && etat.corr[k] ? etat.corr[k] : v.matricule;
+        var forcee = mat ? sal.filter(function (s) { return s.matricule === mat; }) : null;
+        var cands = forcee && forcee.length ? forcee : jv.length && !etat.masque ? sal.filter(function (s) { return memePersonne(jv, s, k); }) : [];
         cache[k] = cands.length === 1 ? cands[0] : null;
         if (!cache[k] && etat.nonRapproches.indexOf(k) < 0 && francaise(v.entite)) etat.nonRapproches.push(k);
       }
@@ -479,6 +481,7 @@
   P.acces(PAGES[VUE][0]).then(function (a) {
     if (!P.peutVoir(PAGES[VUE][1])) { P.refus(); return; }
     etat.admin = a.profil.role === 'admin' && !a.profil.simulation;
+    etat.masque = a.profil.role === 'invite_commerce';
     var sel = $('annee'), an = new Date().getFullYear();
     for (var y = an; y >= 2024; y--) sel.insertAdjacentHTML('beforeend', '<option>' + y + '</option>');
     sel.value = etat.annee;
