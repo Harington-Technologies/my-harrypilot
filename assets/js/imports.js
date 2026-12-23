@@ -8,11 +8,6 @@
   // ---------- Définition des imports ----------
   var TYPES = [
     {
-      cle: 'tjm_prj', titre: 'TJM et PRJ par collaborateur', table: 'vsa_tjm_prj', parAnnee: true,
-      aide: "Export VSA « KpiForTjmPrjByUsersGrid » (TJM / PRJ par collaborateur et par mois). Donne, pour chaque collaborateur et chaque volet d'affaire, le prix de vente, le prix de revient jour et la marge par jour.",
-      lire: lireTjmPrj
-    },
-    {
       cle: 'rentabilite', titre: 'Rentabilité des contrats', table: 'vsa_rentabilite', parAnnee: true,
       aide: "Export VSA « Rentabilité des contrats » (SalesPackGap2Grid) : par contrat et par mois, coût, CA et marge de production, CA facturé, marge, PCA / FAE. Alimente le réalisé des commerciaux (embarqué / new business) et la rubrique Finance du cockpit.",
       lire: lireRentabilite
@@ -21,17 +16,6 @@
       cle: 'activite', titre: 'Rentabilité des collaborateurs', table: 'vsa_activite', parAnnee: false, periode: true,
       aide: "Export VSA « Indicateurs sur activité » (ActivitiesByUserReportGrid) : par collaborateur et par affaire sur une période, jours, CA, coût et marge, y compris le hors activité client (intercontrat), les congés et la provision CP/RTT. Alimente l'onglet Production du cockpit. Un nouvel import remplace le précédent.",
       lire: lireActivite
-    },
-    {
-      cle: 'cra', titre: 'Jours produits (CRA)', table: 'vsa_cra', parAnnee: true,
-      aide: "Export VSA des jours saisis dans les CRA, par collaborateur, affaire et mois (ou par jour). Indiquez ci-dessous quelle colonne correspond à quoi si la détection automatique se trompe.",
-      champs: [
-        { cle: 'collaborateur', nom: 'Collaborateur', requis: true, motifs: /collab|ressource|consultant|salari|intervenant|nom/i },
-        { cle: 'affaire', nom: "Référence de l'affaire", requis: true, motifs: /r[ée]f[ée]rence.*affaire|code.*affaire|affaire|order|projet/i },
-        { cle: 'periode', nom: 'Mois ou date', requis: true, motifs: /p[ée]riode|mois|date|month/i },
-        { cle: 'jours', nom: 'Jours', requis: true, motifs: /jour|qt[ée]|quantit|days|nb/i },
-        { cle: 'client', nom: 'Client', motifs: /client|tiers/i }
-      ]
     },
     {
       cle: 'production', titre: 'Production mensuelle (BP)', table: 'vsa_production', parAnnee: true,
