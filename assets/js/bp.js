@@ -20,9 +20,8 @@
   function parJour(v, j) { return j ? eur(v / j) : '—'; }
   function classeMarge(m) { return m < 0 ? ' class="alerte"' : ''; }
   // New business : affaire créée l'année du BP (PRJHT26…). Les affaires Mecalux recréées par projet restent de l'embarqué.
-  // Frais commerciaux (dépenses Pleo des commerciaux) : réduisent la marge du commercial, ni embarqué ni new business.
+  // Les dépenses Pleo des commerciaux (affaires « Charges et AVV » créées en 2026) comptent dans le new business : elles réduisent la marge NB.
   function categorie(l) {
-    if (/^D[ée]penses Pleo/i.test(l.libelle || '') || /Direction Technique/i.test(l.client || '')) return 'frais';
     var m = /PRJ[A-Z]*(\d{2})\d{2}/.exec(l.affaire || '');
     if (m && m[1] === String(etat.annee).slice(2) && !/MECALUX/i.test(l.client || '')) return 'nb';
     return 'emb';
