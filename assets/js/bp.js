@@ -248,7 +248,7 @@
     var tot = somme(l);
     return '<div class="carte"><div class="ligne-titre"><h2>Affaires de charge <span class="muted small">hors BP</span></h2></div>' +
       '<table class="chiffres"><thead><tr><th>Affaire</th><th>Jours</th><th>CA</th><th>Coût</th><th>Marge</th></tr></thead><tbody>' +
-      lignes.map(function (a) { var p = a.x[0]; return '<tr><td><strong>' + esc(a.ref) + '</strong><div class="muted small">' + esc([p.client, p.objet, p.commercial].filter(Boolean).join(' · ')) + '</div></td><td>' + n0(a.s.jours) + '</td><td>' + eur(a.s.ca) + '</td><td>' + eur(a.s.cout) + '</td><td' + classeMarge(a.s.marge) + '>' + eur(a.s.marge) + '</td></tr>'; }).join('') +
+      lignes.map(function (a) { var p = a.x[0]; return '<tr><td><strong>' + esc(a.ref) + '</strong><div class="muted small">' + esc([p.client, p.objet, p.commercial].filter(Boolean).join(' · ') + (p.commercial_vsa && p.commercial_vsa !== p.commercial ? ' (dans VSA : ' + p.commercial_vsa + ')' : '')) + '</div></td><td>' + n0(a.s.jours) + '</td><td>' + eur(a.s.ca) + '</td><td>' + eur(a.s.cout) + '</td><td' + classeMarge(a.s.marge) + '>' + eur(a.s.marge) + '</td></tr>'; }).join('') +
       '<tr class="total"><td>Total</td><td>' + n0(tot.jours) + '</td><td>' + eur(tot.ca) + '</td><td>' + eur(tot.cout) + '</td><td' + classeMarge(tot.marge) + '>' + eur(tot.marge) + '</td></tr>' +
       '</tbody></table><p class="source">Affaires internes (avant-vente, charges, projets internes) écartées du BP : elles ne comptent ni dans les totaux, ni dans les marges des commerciaux et des agences.</p></div>';
   }
