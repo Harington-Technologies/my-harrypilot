@@ -46,6 +46,9 @@
       tout = tout.concat(r.data || []);
       if (!r.data || r.data.length < pas) break;
     }
+    // Affaires de charge : écartées du BP (hors totaux), affichées en bas pour information.
+    var rch = await db.from('bp_lignes_charges').select('*').eq('annee', etat.annee);
+    etat.charges = (rch.data || []).map(function (l) { l.cle = cle(l.commercial); l.agence = etat.parAffaire[l.affaire] || agenceDe(l.commercial); ['jours', 'ca', 'cout', 'marge'].forEach(function (k) { l[k] = l[k] == null ? null : Number(l[k]); }); return l; });
     tout.forEach(function (l) { l.cle = cle(l.commercial); l.agence = etat.parAffaire[l.affaire] || agenceDe(l.commercial); l.cat = categorie(l); ['jours', 'ca', 'cout', 'marge'].forEach(function (k) { l[k] = l[k] == null ? null : Number(l[k]); }); });
     // Régie ou forfait : le mode qui porte le plus de jours sur l'affaire (les volets de frais ou d'astreinte au forfait ne la font pas basculer).
     var jm = {};
@@ -141,6 +144,7 @@
     if (!etat.com && !etat.agence) html += tableAgences(lignes);
     if (!etat.com) html += tableCommerciaux(lignes);
     html += tableAffaires(lignes);
+    html += tableCharges();
     html += '<p class="source">Source : VSA, production mensuelle (mois du CRA) et factures fournisseurs. Coût par jour : PRJ pour un salarié, prix d\'achat pour un sous-traitant, prix facturé par l\'entité pour les collaborateurs du groupe. Les affaires miroirs intragroupe (I01_…) et celles de l\'équipe ADV (Zakia Chafai, charges internes) sont écartées. Les achats ajoutent les charges externes rattachées à l\'affaire (régularisations, apports d\'affaires, achats), et les remises de fin d\'année (RFA) sont déduites au taux de chaque client sur le CA produit. New business : affaire créée en ' + etat.annee + ' (hors affaires Mecalux recréées par projet).</p>';
     $('contenu').innerHTML = html;
     brancher();
@@ -236,6 +240,18 @@
       '</tbody></table></div></div>';
   }
 
+  function tableCharges() {
+    var l = (etat.charges || []).filter(function (x) { return x.mois >= etat.du && x.mois <= etat.au && dansAgence(x) && (!etat.com || x.cle === etat.com) && (!etat.client || x.client === etat.client); });
+    if (!l.length) return '';
+    var g = grouper(l, function (x) { return x.affaire; });
+    var lignes = Object.keys(g).map(function (k) { var x = g[k]; return { ref: k, x: x, s: somme(x) }; }).sort(function (a, b) { return a.s.marge - b.s.marge; });
+    var tot = somme(l);
+    return '<div class="carte"><div class="ligne-titre"><h2>Affaires de charge <span class="muted small">hors BP</span></h2></div>' +
+      '<table class="chiffres"><thead><tr><th>Affaire</th><th>Jours</th><th>CA</th><th>Coût</th><th>Marge</th></tr></thead><tbody>' +
+      lignes.map(function (a) { var p = a.x[0]; return '<tr><td><strong>' + esc(a.ref) + '</strong><div class="muted small">' + esc([p.client, p.objet, p.commercial].filter(Boolean).join(' · ')) + '</div></td><td>' + n0(a.s.jours) + '</td><td>' + eur(a.s.ca) + '</td><td>' + eur(a.s.cout) + '</td><td' + classeMarge(a.s.marge) + '>' + eur(a.s.marge) + '</td></tr>'; }).join('') +
+      '<tr class="total"><td>Total</td><td>' + n0(tot.jours) + '</td><td>' + eur(tot.ca) + '</td><td>' + eur(tot.cout) + '</td><td' + classeMarge(tot.marge) + '>' + eur(tot.marge) + '</td></tr>' +
+      '</tbody></table><p class="source">Affaires internes (avant-vente, charges, projets internes) écartées du BP : elles ne comptent ni dans les totaux, ni dans les marges des commerciaux et des agences.</p></div>';
+  }
   function tableAffaires(l) {
     var g = grouper(l, function (x) { return x.affaire; });
     var aff = Object.keys(g).map(function (k) {
