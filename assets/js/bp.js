@@ -20,7 +20,9 @@
   function parJour(v, j) { return j ? eur(v / j) : '—'; }
   function classeMarge(m) { return m < 0 ? ' class="alerte"' : ''; }
   // New business : affaire créée l'année du BP (PRJHT26…). Les affaires Mecalux recréées par projet restent de l'embarqué.
+  // Frais commerciaux (dépenses Pleo des commerciaux) : réduisent la marge du commercial, ni embarqué ni new business.
   function categorie(l) {
+    if (/^D[ée]penses Pleo/i.test(l.libelle || '') || /Direction Technique/i.test(l.client || '')) return 'frais';
     var m = /PRJ[A-Z]*(\d{2})\d{2}/.exec(l.affaire || '');
     if (m && m[1] === String(etat.annee).slice(2) && !/MECALUX/i.test(l.client || '')) return 'nb';
     return 'emb';
@@ -244,7 +246,8 @@
     var f = etat.filtre.toLowerCase();
     if (f) aff = aff.filter(function (a) { return [a.ref, a.client, a.objet, a.commercial].concat(a.lignes.map(function (y) { return y.libelle; })).join(' ').toLowerCase().indexOf(f) >= 0; });
     // Embarqué d'abord, puis new business ; dans chaque groupe, par marge décroissante.
-    aff.sort(function (a, b) { return (a.cat === 'nb') - (b.cat === 'nb') || b.s.marge - a.s.marge; });
+    var ordre = { emb: 0, nb: 1, frais: 2 };
+    aff.sort(function (a, b) { return ordre[a.cat] - ordre[b.cat] || b.s.marge - a.s.marge; });
     var groupes = {};
     aff.forEach(function (a) { var g = groupes[a.cat] = groupes[a.cat] || { n: 0, l: [] }; g.n++; g.l = g.l.concat(a.lignes); });
     var precedent = null;
@@ -253,10 +256,10 @@
       if (a.cat !== precedent) {
         precedent = a.cat;
         var gs = somme(groupes[a.cat].l);
-        entete = '<tr class="groupe"><td>' + (a.cat === 'nb' ? 'New business' : 'Embarqué') + ' <span class="muted small">' + n0(groupes[a.cat].n) + ' affaires</span></td><td>' + n0(gs.jours) + '</td><td>' + parJour(gs.ca, gs.jours) + '</td><td>' + parJour(gs.cout, gs.jours) + '</td><td>' + parJour(gs.marge, gs.jours) + '</td><td>' + eur(gs.ca) + '</td><td>' + eur(gs.cout) + '</td><td' + classeMarge(gs.marge) + '>' + eur(gs.marge) + '</td><td>' + tx(gs.marge, gs.ca) + '</td></tr>';
+        entete = '<tr class="groupe"><td>' + (a.cat === 'nb' ? 'New business' : a.cat === 'frais' ? 'Frais commerciaux (Pleo)' : 'Embarqué') + ' <span class="muted small">' + n0(groupes[a.cat].n) + ' affaires</span></td><td>' + n0(gs.jours) + '</td><td>' + parJour(gs.ca, gs.jours) + '</td><td>' + parJour(gs.cout, gs.jours) + '</td><td>' + parJour(gs.marge, gs.jours) + '</td><td>' + eur(gs.ca) + '</td><td>' + eur(gs.cout) + '</td><td' + classeMarge(gs.marge) + '>' + eur(gs.marge) + '</td><td>' + tx(gs.marge, gs.ca) + '</td></tr>';
       }
       var tr = entete + '<tr class="affaire"><td><button type="button" class="deplier" aria-expanded="' + ouvert + '" data-aff="' + esc(a.ref) + '"><span class="chevron-t" aria-hidden="true"></span>' + esc(a.ref) + '</button> ' +
-        '<span class="etiquette ' + a.cat + '">' + (a.cat === 'nb' ? 'NB' : 'Emb.') + '</span>' + (a.type && !/REGIE/i.test(a.type) ? ' <span class="etiquette">' + esc(a.type.toLowerCase()) + '</span>' : '') +
+        '<span class="etiquette ' + a.cat + '">' + (a.cat === 'nb' ? 'NB' : a.cat === 'frais' ? 'Frais' : 'Emb.') + '</span>' + (a.type && !/REGIE/i.test(a.type) ? ' <span class="etiquette">' + esc(a.type.toLowerCase()) + '</span>' : '') +
         (a.statut === 'cloturee' ? ' <span class="etiquette cloturee" title="' + esc(a.etatVsa) + '">clôturée</span>' : '') +
         '<span class="note">' + esc([a.client, a.objet].filter(Boolean).join(' · ')) + (etat.com ? '' : ' · ' + esc(a.commercial || '')) + '</span></td>' +
         '<td>' + n0(s.jours) + '</td><td>' + parJour(s.ca, s.jours) + '</td><td>' + parJour(s.cout, s.jours) + '</td><td>' + parJour(s.marge, s.jours) + '</td>' +
