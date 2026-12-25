@@ -253,13 +253,25 @@
       var lignes = Object.keys(g).map(function (k) { var x = g[k]; return { ref: k, x: x, s: somme(x) }; }).sort(function (a, b) { return a.s.marge - b.s.marge; });
       var tot = somme(l);
       return '<tr class="groupe"><td>' + titre + ' <span class="muted small">' + n0(lignes.length) + ' affaires · ' + note + '</span></td><td>' + n0(tot.jours) + '</td><td>' + eur(tot.ca) + '</td><td>' + eur(tot.cout) + '</td><td' + classeMarge(tot.marge) + '>' + eur(tot.marge) + '</td></tr>' +
-        lignes.map(function (a) { var p = a.x[0]; return '<tr><td><strong>' + esc(a.ref) + '</strong><div class="muted small">' + esc([p.client, p.objet, p.commercial].filter(Boolean).join(' · ') + (p.commercial_vsa && p.commercial_vsa !== p.commercial ? ' (dans VSA : ' + p.commercial_vsa + ')' : '')) + '</div></td><td>' + n0(a.s.jours) + '</td><td>' + eur(a.s.ca) + '</td><td>' + eur(a.s.cout) + '</td><td' + classeMarge(a.s.marge) + '>' + eur(a.s.marge) + '</td></tr>'; }).join('');
+        lignes.map(function (a) {
+          var p = a.x[0], ouvert = !!etat.ouvertes[a.ref];
+          var tr = '<tr class="affaire"><td><button type="button" class="deplier" aria-expanded="' + ouvert + '" data-aff="' + esc(a.ref) + '"><span class="chevron-t" aria-hidden="true"></span>' + esc(a.ref) + '</button>' +
+            '<span class="note">' + esc([p.client, p.objet, p.commercial].filter(Boolean).join(' · ') + (p.commercial_vsa && p.commercial_vsa !== p.commercial ? ' (dans VSA : ' + p.commercial_vsa + ')' : '')) + '</span></td><td>' + n0(a.s.jours) + '</td><td>' + eur(a.s.ca) + '</td><td>' + eur(a.s.cout) + '</td><td' + classeMarge(a.s.marge) + '>' + eur(a.s.marge) + '</td></tr>';
+          if (ouvert) {
+            // Détail : collaborateurs (jours imputés), puis achats et dépenses (Pleo, factures fournisseurs) par libellé.
+            var col = grouper(a.x.filter(function (y) { return y.nature_ligne === 'collaborateur'; }), function (y) { return y.libelle; });
+            tr += Object.keys(col).sort().map(function (k) { var c = somme(col[k]); return '<tr class="detail"><td>' + esc(k) + '</td><td>' + n0(c.jours) + '</td><td>' + eur(c.ca) + '</td><td>' + eur(c.cout) + '</td><td' + classeMarge(c.marge) + '>' + eur(c.marge) + '</td></tr>'; }).join('');
+            var aut = grouper(a.x.filter(function (y) { return y.nature_ligne !== 'collaborateur'; }), function (y) { return (y.nature_ligne === 'achat' ? 'Achat : ' : '') + (y.libelle || y.nature_ligne || 'Autre'); });
+            tr += Object.keys(aut).sort().map(function (k) { var c = somme(aut[k]); return '<tr class="detail achat"><td>' + esc(k) + '</td><td></td><td>' + (c.ca ? eur(c.ca) : '') + '</td><td>' + eur(c.cout) + '</td><td' + classeMarge(c.marge) + '>' + eur(c.marge) + '</td></tr>'; }).join('');
+          }
+          return tr;
+        }).join('');
     }
     return '<div class="carte"><div class="ligne-titre"><h2>Affaires de charge</h2></div>' +
-      '<table class="chiffres"><thead><tr><th>Affaire</th><th>Jours</th><th>CA</th><th>Coût</th><th>Marge</th></tr></thead><tbody>' +
+      '<div class="tableau"><table class="bp"><thead><tr><th>Affaire / détail</th><th>Jours</th><th>CA</th><th>Coût</th><th>Marge</th></tr></thead><tbody>' +
       bloc(comptees, 'Comptées dans le BP', 'AVV et dépenses Pleo des commerciaux') +
       bloc(hors, 'Hors BP', 'affaires internes de la direction') +
-      '</tbody></table><p class="source">« Comptées dans le BP » : avant-vente et dépenses Pleo de 2026, incluses dans les totaux, le new business et les marges des commerciaux et des agences, mais listées ici plutôt que dans le tableau des affaires. « Hors BP » : affaires internes écartées, qui ne comptent nulle part.</p></div>';
+      '</tbody></table></div><p class="source">« Comptées dans le BP » : avant-vente et dépenses Pleo de 2026, incluses dans les totaux, le new business et les marges des commerciaux et des agences, mais listées ici plutôt que dans le tableau des affaires. « Hors BP » : affaires internes écartées, qui ne comptent nulle part.</p></div>';
   }
   function tableAffaires(l) {
     var g = grouper(l, function (x) { return x.affaire; });
